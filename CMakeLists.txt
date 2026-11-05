@@ -65,6 +65,15 @@ target_link_libraries(minidb_lexer PUBLIC minidb_warnings minidb_sanitizers)
 add_executable(sql_lexer src/lexer/sql_lexer_main.cpp)
 target_link_libraries(sql_lexer PRIVATE minidb_lexer)
 
+# Analizador sintactico LL(1) (Practica 5). Vive en parser_ll1/ y solo depende
+# del analizador lexico.
+add_library(minidb_parser
+    parser_ll1/src/grammar.cpp
+    parser_ll1/src/parser.cpp)
+
+target_include_directories(minidb_parser PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/parser_ll1/include)
+target_link_libraries(minidb_parser PUBLIC minidb_lexer minidb_warnings minidb_sanitizers)
+
 # TODO: habilitar cuando se suban los fuentes que faltan (src/database, parser,
 # execution, vector, index/hash_index y src/btree_demo.cpp); hoy solo existe
 # src/main.cpp, que depende de minidb/database/database.hpp.
