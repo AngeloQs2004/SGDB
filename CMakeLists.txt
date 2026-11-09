@@ -108,6 +108,10 @@ if(MINIDB_BUILD_TESTS)
     target_link_libraries(lexer_test PRIVATE minidb_lexer GTest::gtest_main)
     gtest_discover_tests(lexer_test DISCOVERY_MODE PRE_TEST)
 
+    add_executable(parser_test parser_ll1/tests/parser_test.cpp)
+    target_link_libraries(parser_test PRIVATE minidb_parser GTest::gtest_main)
+    gtest_discover_tests(parser_test DISCOVERY_MODE PRE_TEST)
+
     foreach(test_source IN LISTS MINIDB_TEST_SOURCES)
         get_filename_component(test_name ${test_source} NAME_WE)
         add_executable(${test_name} ${test_source})
