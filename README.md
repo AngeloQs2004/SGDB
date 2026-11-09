@@ -31,6 +31,7 @@ solo para las pruebas.
 - [Archivos en disco](#archivos-en-disco)
 - [Limitaciones](#limitaciones)
 - [Fase 2 — Analizador léxico](#fase-2--analizador-léxico-sql)
+- [Fase 2 — Analizador sintáctico LL(1)](#fase-2--analizador-sintáctico-ll1)
 
 El detalle técnico completo —offsets, invariantes y diagramas— está en
 [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -823,3 +824,44 @@ Las pruebas cubren: sentencia válida, operadores compuestos, literales, palabra
 - Se toma siempre el lexema más largo posible: `>=` es un solo token.
 - Los espacios, tabulaciones y saltos de línea se ignoran. Línea y columna empiezan en 1.
 - Un carácter no admitido, una cadena sin cerrar o un número mal formado (`12abc`, `3.`) se informan como error con su posición y no se clasifican como token; el análisis continúa.
+
+## Fase 2 — Analizador sintáctico LL(1)
+
+Segunda parte de la Fase 2: recibe los tokens del analizador léxico y valida que la sentencia cumpla la gramática del grupo con un analizador **predictivo LL(1) no recursivo** (pila explícita + tabla de parseo `M[A, a]`). Informa los errores con línea, columna, token encontrado y tokens esperados, y muestra la traza de la pila paso a paso.
+
+Todo está en [`parser_ll1/`](parser_ll1/): la gramática, FIRST/FOLLOW y la tabla en [`parser_ll1/docs/GRAMATICA.md`](parser_ll1/docs/GRAMATICA.md) y el diseño en [`parser_ll1/docs/PARSER.md`](parser_ll1/docs/PARSER.md). Se compila como la biblioteca `minidb_parser`, que solo depende de `minidb_lexer`.
+
+### Ejecutar
+
+```bash
+./build/sql_parser -e "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;"   # con traza
+./build/sql_parser -q -e "SELECT nombre FROM ;"                                  # solo el resultado
+./parser_ll1/scripts/demo_parser.sh                                              # escenarios válidos e inválidos
+```
+
+Código de salida: `0` aceptada, `1` error léxico o sintáctico, `2` por uso incorrecto o error de lectura.
+
+```text
+PASO | PILA                             | ENTRADA              | ACCION
+------------------------------------------------------------------------
+1    | $ <Query>                        | SELECT * FROM id ; $ | R1: <Query> -> SELECT <SelList> FROM id <WhereOpt> ;
+2    | $ ; <WhereOpt> id FROM <SelList> SELECT | SELECT * FROM id ; $ | match SELECT
+...
+9    | $                                | $                    | aceptar
+```
+
+### Pruebas
+
+```bash
+./build/parser_test          # 37 pruebas: tabla, consultas válidas, errores y traza
+```
+
+### Subconjunto SQL aceptado
+
+```
+SELECT ( * | col {, col} ) FROM tabla [ WHERE comp { (AND | OR) comp } ] ;
+comp → operando  (= | <> | < | > | <= | >=)  operando
+operando → identificador | entero | decimal | 'cadena'
+```
+
+`AND` tiene mayor precedencia que `OR`.
