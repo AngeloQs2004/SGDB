@@ -861,7 +861,7 @@ RESULTADO: ACEPTADA (9 pasos)
 ### Pruebas
 
 ```bash
-./build/parser_test          # 37 pruebas: tabla, consultas válidas, errores y traza
+./build/parser_test          # 38 pruebas: tabla, cobertura de las 24 reglas, consultas válidas, errores y traza
 ```
 
 ### Subconjunto SQL aceptado

@@ -130,6 +130,24 @@ TEST(ParserValidTest, AndBindsTighterThanOr) {
     EXPECT_LT(or_rule, and_rule);
 }
 
+TEST(ParserValidTest, EveryProductionIsUsedByAValidQuery) {
+    const std::vector<std::string> queries = {
+        "SELECT * FROM t;",
+        "SELECT a, b FROM t WHERE a = 1 AND b <> 2.5 OR c < 'x' AND d > e OR f <= 3 AND g >= 4;",
+    };
+    std::vector<bool> used(Productions().size() + 1, false);
+    for (const std::string& sql : queries) {
+        const ParseResult result = ParseSql(sql);
+        ASSERT_TRUE(result.Ok()) << sql;
+        for (int rule : result.derivation) {
+            used[static_cast<std::size_t>(rule)] = true;
+        }
+    }
+    for (const Production& p : Productions()) {
+        EXPECT_TRUE(used[static_cast<std::size_t>(p.id)]) << "regla sin cubrir: " << ToString(p);
+    }
+}
+
 // --- Errores: palabras clave fuera de orden --------------------------------
 
 TEST(ParserErrorTest, StartsWithFrom) {

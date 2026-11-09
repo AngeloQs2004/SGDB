@@ -16,7 +16,7 @@ La gramática, los conjuntos FIRST/FOLLOW y la tabla están en
 | `include/minidb/parser/parse_table.hpp`, `src/parse_table.cpp` | Tabla `M[A, a]` como arreglo bidimensional `[11][19]` y detección de conflictos |
 | `include/minidb/parser/parser.hpp`, `src/parser.cpp` | Motor LL(1) con pila, errores sintácticos y traza |
 | `src/sql_parser_main.cpp` | Ejecutable `sql_parser`: lexer → parser |
-| `tests/parser_test.cpp` | 37 pruebas GTest |
+| `tests/parser_test.cpp` | 38 pruebas GTest |
 | `scripts/demo_parser.sh` | Escenarios válidos e inválidos; salida en `resultados/` |
 
 ## Algoritmo
