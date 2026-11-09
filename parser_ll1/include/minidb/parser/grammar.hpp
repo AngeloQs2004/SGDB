@@ -1,15 +1,15 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 #include "minidb/lexer/token.hpp"
 
 namespace minidb {
 
-/// No terminales de la gramatica LL(1). El orden coincide con las filas de la
-/// tabla M[A, a] documentada en parser_ll1/docs/GRAMATICA.md.
 enum class NonTerminal {
     kQuery,
     kSelList,
@@ -25,16 +25,32 @@ enum class NonTerminal {
 };
 
 inline constexpr std::size_t kNonTerminalCount = 11;
+inline constexpr std::size_t kTerminalCount = static_cast<std::size_t>(TokenType::kEndOfInput) + 1;
 
-/// Nombre legible del no terminal, por ejemplo "<SelList>".
 [[nodiscard]] std::string_view ToString(NonTerminal nt);
 
-/// Un simbolo de la pila sintactica: terminal (categoria de token) o no
-/// terminal. El fin de entrada '$' es el terminal TokenType::kEndOfInput.
+// Nombre corto del terminal en la gramatica: SELECT, id, int, =, ;, $ ...
+[[nodiscard]] std::string_view TerminalName(TokenType type);
+
 using Symbol = std::variant<TokenType, NonTerminal>;
 
 [[nodiscard]] inline bool IsTerminal(const Symbol& s) {
     return std::holds_alternative<TokenType>(s);
 }
+
+[[nodiscard]] std::string ToString(const Symbol& s);
+
+// A -> X1 X2 ... Xn. Un rhs vacio es la produccion epsilon.
+struct Production {
+    int id = 0;
+    NonTerminal lhs = NonTerminal::kQuery;
+    std::vector<Symbol> rhs;
+};
+
+[[nodiscard]] std::string ToString(const Production& p);
+
+// Las 24 producciones de parser_ll1/docs/GRAMATICA.md; Productions()[i].id == i + 1.
+[[nodiscard]] const std::vector<Production>& Productions();
+[[nodiscard]] const Production& GetProduction(int id);
 
 }  // namespace minidb

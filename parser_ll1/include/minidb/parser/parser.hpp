@@ -7,12 +7,10 @@
 
 #include "minidb/lexer/token.hpp"
 #include "minidb/parser/grammar.hpp"
+#include "minidb/parser/parse_table.hpp"
 
 namespace minidb {
 
-/// Un error sintactico: donde ocurrio, que token se encontro y que terminales
-/// se esperaban en ese estado (celdas no vacias de la fila M[A, .] o el
-/// terminal en el tope de la pila).
 struct SyntaxError {
     std::string message;
     std::size_t line = 1;
@@ -21,8 +19,8 @@ struct SyntaxError {
     std::vector<TokenType> expected;
 };
 
-/// Un paso de la traza: contenido de la pila, entrada restante y accion
-/// realizada (match, expansion con la regla N, aceptar o error).
+// Una fila de la traza: pila (fondo a la izquierda, tope a la derecha),
+// entrada restante y accion aplicada.
 struct TraceStep {
     std::size_t step = 0;
     std::string stack;
@@ -30,29 +28,36 @@ struct TraceStep {
     std::string action;
 };
 
-/// Resultado del analisis: aceptado o rechazado, con el error (si lo hubo) y
-/// la traza completa paso a paso.
 struct ParseResult {
     bool accepted = false;
     std::vector<SyntaxError> errors;
     std::vector<TraceStep> trace;
+    std::vector<int> derivation;  // producciones aplicadas, en orden (derivacion por la izquierda)
 
     [[nodiscard]] bool Ok() const { return accepted && errors.empty(); }
 };
 
-/// Analizador sintactico predictivo LL(1) no recursivo. Consume los tokens que
-/// produce Lexer::Tokenize() (deben terminar en kEndOfInput) y usa una pila
-/// explicita junto con la tabla de parseo M[A, a].
+// Analizador predictivo LL(1) no recursivo: pila explicita + tabla M[A, a].
+// Recibe los tokens de Lexer::Tokenize(); si no terminan en EOF se agrega uno.
 class Parser {
 public:
-    explicit Parser(std::vector<Token> tokens) : tokens_(std::move(tokens)) {}
+    explicit Parser(std::vector<Token> tokens);
 
-    /// Analiza la secuencia completa. Nunca lanza excepciones: una entrada
-    /// invalida se reporta en ParseResult::errors.
-    [[nodiscard]] ParseResult Parse();
+    // Nunca lanza: una sentencia invalida se reporta en ParseResult::errors.
+    [[nodiscard]] ParseResult Parse() const;
 
 private:
+    [[nodiscard]] std::string RemainingInput(std::size_t pos) const;
+    [[nodiscard]] SyntaxError MakeError(const Token& found,
+                                        std::vector<TokenType> expected) const;
+
     std::vector<Token> tokens_;
 };
+
+// "SELECT", "id 'nombre'", "fin de entrada"...
+[[nodiscard]] std::string Describe(const Token& token);
+
+// Texto de la traza en forma de tabla: Paso | Pila | Entrada | Accion.
+[[nodiscard]] std::string FormatTrace(const std::vector<TraceStep>& trace);
 
 }  // namespace minidb

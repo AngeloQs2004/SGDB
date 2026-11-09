@@ -1,5 +1,7 @@
 #include "minidb/parser/grammar.hpp"
 
+#include <cstddef>
+
 namespace minidb {
 
 std::string_view ToString(NonTerminal nt) {
@@ -17,6 +19,97 @@ std::string_view ToString(NonTerminal nt) {
         case NonTerminal::kRelOp:    return "<RelOp>";
     }
     return "<?>";
+}
+
+std::string_view TerminalName(TokenType type) {
+    switch (type) {
+        case TokenType::kKeywordSelect:  return "SELECT";
+        case TokenType::kKeywordFrom:    return "FROM";
+        case TokenType::kKeywordWhere:   return "WHERE";
+        case TokenType::kKeywordAnd:     return "AND";
+        case TokenType::kKeywordOr:      return "OR";
+        case TokenType::kIdentifier:     return "id";
+        case TokenType::kIntegerLiteral: return "int";
+        case TokenType::kDecimalLiteral: return "dec";
+        case TokenType::kStringLiteral:  return "str";
+        case TokenType::kEqual:          return "=";
+        case TokenType::kNotEqual:       return "<>";
+        case TokenType::kLess:           return "<";
+        case TokenType::kGreater:        return ">";
+        case TokenType::kLessEqual:      return "<=";
+        case TokenType::kGreaterEqual:   return ">=";
+        case TokenType::kComma:          return ",";
+        case TokenType::kSemicolon:      return ";";
+        case TokenType::kAsterisk:       return "*";
+        case TokenType::kEndOfInput:     return "$";
+    }
+    return "?";
+}
+
+std::string ToString(const Symbol& s) {
+    if (IsTerminal(s)) {
+        return std::string(TerminalName(std::get<TokenType>(s)));
+    }
+    return std::string(ToString(std::get<NonTerminal>(s)));
+}
+
+std::string ToString(const Production& p) {
+    std::string text(ToString(p.lhs));
+    text += " ->";
+    if (p.rhs.empty()) {
+        text += " ε";
+    }
+    for (const Symbol& s : p.rhs) {
+        text += ' ';
+        text += ToString(s);
+    }
+    return text;
+}
+
+namespace {
+
+using NT = NonTerminal;
+using T = TokenType;
+
+std::vector<Production> BuildProductions() {
+    return {
+        {1, NT::kQuery, {T::kKeywordSelect, NT::kSelList, T::kKeywordFrom, T::kIdentifier,
+                         NT::kWhereOpt, T::kSemicolon}},
+        {2, NT::kSelList, {T::kAsterisk}},
+        {3, NT::kSelList, {T::kIdentifier, NT::kColRest}},
+        {4, NT::kColRest, {T::kComma, T::kIdentifier, NT::kColRest}},
+        {5, NT::kColRest, {}},
+        {6, NT::kWhereOpt, {T::kKeywordWhere, NT::kCond}},
+        {7, NT::kWhereOpt, {}},
+        {8, NT::kCond, {NT::kAndExpr, NT::kCondRest}},
+        {9, NT::kCondRest, {T::kKeywordOr, NT::kAndExpr, NT::kCondRest}},
+        {10, NT::kCondRest, {}},
+        {11, NT::kAndExpr, {NT::kComp, NT::kAndRest}},
+        {12, NT::kAndRest, {T::kKeywordAnd, NT::kComp, NT::kAndRest}},
+        {13, NT::kAndRest, {}},
+        {14, NT::kComp, {NT::kOperand, NT::kRelOp, NT::kOperand}},
+        {15, NT::kOperand, {T::kIdentifier}},
+        {16, NT::kOperand, {T::kIntegerLiteral}},
+        {17, NT::kOperand, {T::kDecimalLiteral}},
+        {18, NT::kOperand, {T::kStringLiteral}},
+        {19, NT::kRelOp, {T::kEqual}},
+        {20, NT::kRelOp, {T::kNotEqual}},
+        {21, NT::kRelOp, {T::kLess}},
+        {22, NT::kRelOp, {T::kGreater}},
+        {23, NT::kRelOp, {T::kLessEqual}},
+        {24, NT::kRelOp, {T::kGreaterEqual}},
+    };
+}
+
+}  // namespace
+
+const std::vector<Production>& Productions() {
+    static const std::vector<Production> productions = BuildProductions();
+    return productions;
+}
+
+const Production& GetProduction(int id) {
+    return Productions().at(static_cast<std::size_t>(id - 1));
 }
 
 }  // namespace minidb
