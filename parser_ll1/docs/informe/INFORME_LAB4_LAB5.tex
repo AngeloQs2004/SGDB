@@ -16,6 +16,10 @@
 \usepackage[hidelinks]{hyperref}
 \usepackage{fancyhdr}
 \usepackage{titlesec}
+\usepackage[most]{tcolorbox}
+\usepackage[scaled=0.88]{FiraMono}
+\usepackage{upquote}
+\input{../terminal_estilo.tex}
 
 \definecolor{codebg}{RGB}{245,245,247}
 \definecolor{codeframe}{RGB}{200,200,210}
@@ -216,18 +220,10 @@ LexResult Lexer::Tokenize() {
 }
 \end{lstlisting}
 
-\begin{lstlisting}[style=salida]
-$ ./build/sql_lexer -e "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;"
- LINEA  COL  TIPO             LEXEMA
-     1    1  KEYWORD_SELECT   SELECT
-     1    8  IDENTIFIER       nombre
-     1   14  COMMA            ,
-     ...
-     1   49  GREATER_EQUAL    >=
-     1   52  INTEGER_LITERAL  18
-     1   54  SEMICOLON        ;
-     1   55  EOF              <EOF>
-\end{lstlisting}
+Ejecución real del lexer (los colores distinguen palabras reservadas, identificadores,
+operadores, literales y puntuación):
+
+\input{../terminales/lexer_valida}
 
 El lexer no decide si la sentencia tiene sentido: \code{SELECT FROM} produce tokens válidos
 sin error. Esa decisión le toca al parser.
@@ -480,7 +476,9 @@ imprimir FormatTrace(r.trace);
 return r.Ok() ? 0 : 1;
 \end{lstlisting}
 
-Si hay un error léxico, la sentencia se rechaza antes de llegar al parser.
+Si hay un error léxico, la sentencia se rechaza antes de llegar al parser:
+
+\input{../terminales/parser_lexico}
 
 % ================================================================== 5
 \section{Pruebas y resultados}
@@ -530,6 +528,14 @@ Entrada: \code{SELECT nombre, edad FROM estudiantes WHERE edad >= 18;}
 por la coma (paso~5) y luego se anula con \eps\ al ver \code{FROM} (paso~8), y cómo
 \NT{AndRest} y \NT{CondRest} se anulan al llegar a \code{;}.
 
+\subsection{La traza en consola}
+
+Así la imprime \code{sql\_parser} para \code{SELECT * FROM t WHERE a = 1;}. En la pila, los no
+terminales aparecen en violeta y los terminales en azul; en la acción, las expansiones van en
+amarillo y los \emph{match} en verde:
+
+\input{../terminales/parser_valida}
+
 \subsection{Detección de errores sintácticos}
 
 Salida de \code{parser\_ll1/scripts/demo\_parser.sh} y del ejecutable para los casos que pedía
@@ -559,8 +565,14 @@ Coma sobrante & \code{SELECT nombre, FROM estudiantes;} &
 \end{tabularx}
 \end{center}
 
-\noindent La traza de un caso con error termina en la fila que falló, por ejemplo
-\code{error: se esperaba FROM} o \code{error: M[<SelList>, FROM] vacia}.
+En consola (con \code{-q}, sin traza):
+
+\input{../terminales/parser_errores}
+
+\noindent Con la traza activada, la ejecución termina en la fila que falló. Aquí el tope de la pila
+es \code{FROM}, pero llegó \code{WHERE}:
+
+\input{../terminales/parser_error_traza}
 
 \subsection{Pruebas automatizadas}
 
@@ -581,6 +593,8 @@ Coma sobrante & \code{SELECT nombre, FROM estudiantes;} &
 \end{tabularx}
 \end{center}
 
+\input{../terminales/pruebas}
+
 % ================================================================== 6
 \section{Conclusiones}
 
@@ -599,12 +613,6 @@ Coma sobrante & \code{SELECT nombre, FROM estudiantes;} &
 
 \subsection*{Cómo ejecutarlo}
 
-\begin{lstlisting}[style=salida]
-cmake -S . -B build && cmake --build build -j
-./build/sql_parser -e "SELECT nombre FROM estudiantes WHERE edad >= 18;"   # con traza
-./build/sql_parser -q -e "SELECT nombre FROM ;"                            # sin traza
-./parser_ll1/scripts/demo_parser.sh
-ctest --test-dir build -R "Lexer|Parser|Grammar|ParseTable"
-\end{lstlisting}
+\input{../terminales/comandos}
 
 \end{document}
