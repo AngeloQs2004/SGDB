@@ -13,6 +13,22 @@
 \usetikzlibrary{positioning,arrows.meta,calc,shadows.blur}
 \usepackage[most]{tcolorbox}
 \input{../terminal_estilo.tex}
+\usepackage{listings}
+\lstset{
+  language=C++, basicstyle=\ttfamily\fontsize{7.2}{8.6}\selectfont, columns=fullflexible, keepspaces=true,
+  backgroundcolor=\color{termbg}, frame=single, rulecolor=\color{termbar}, framesep=6pt, framerule=0pt,
+  xleftmargin=6pt, xrightmargin=6pt, aboveskip=2pt, belowskip=2pt,
+  showstringspaces=false, breaklines=true, upquote=true,
+  basicstyle=\ttfamily\fontsize{6.8}{8.2}\selectfont\color{termfg},
+  keywordstyle=\color{termkw}\bfseries, commentstyle=\color{termdim}\itshape,
+  stringstyle=\color{termgreen},
+  morekeywords={constexpr,nullopt,size_t},
+  emph={Token,TokenType,LexResult,LexicalError,Symbol,NonTerminal,Production,ParseTable,Parser,
+        ParseResult,SyntaxError,TraceStep,Lexer,NT,T}, emphstyle=\color{termid}\bfseries,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1 {ε}{{$\varepsilon$}}1
+}
+% nombre del archivo sobre cada fragmento
+\newcommand{\archivo}[1]{{\scriptsize\color{mutedA}\faFileCode\ \texttt{#1}}\par\vspace{0.6mm}}
 
 % ================================================================ paleta
 \definecolor{ink}{HTML}{0B1020}
@@ -62,6 +78,8 @@
   title={\textcolor{#1}{#2}}, coltitle=textA, fonttitle=\bfseries\small,
   attach title to upper={\par\vspace{1mm}}, fontupper=\footnotesize, drop fuzzy shadow=black!15}
 
+\newcommand{\pill}[2][violetA]{\tikz[baseline=(p.base)]\node[fill=#1!15,text=#1!80!black,
+  rounded corners=2.2mm,inner xsep=2.2mm,inner ysep=0.9mm,font=\scriptsize\bfseries](p){#2};}
 % cifra grande
 \newcommand{\stat}[4]{% color, icono, numero, texto
   \tikz\node[fill=white,draw=lineA,rounded corners=3mm,minimum width=3cm,minimum height=2.6cm,
@@ -148,10 +166,10 @@
      at ([xshift=8mm,yshift=8mm]current page.south west){\includegraphics[height=0.9cm]{../informe/Escudo_UNSA.png}};
 
   \foreach \ti/\de/\ico/\co [count=\i] in {
-      La Fase 2/Qué buscábamos y dónde está el proyecto/\faCompass/cyanA,
-      Analizador léxico/Del texto SQL a los tokens/\faFont/blueA,
-      Analizador sintáctico LL(1)/De los tokens a una consulta válida/\faSitemap/violetA,
-      Resultados/Pruebas{,} números del avance y lo que sigue/\faFlagCheckered/greenA} {
+      La Fase 2/Qué buscábamos y con qué lo construimos/\faCompass/cyanA,
+      Analizador léxico/Cómo lo implementamos: estructuras y código/\faFont/blueA,
+      Analizador sintáctico LL(1)/Gramática{,} tabla y motor con pila en C++/\faSitemap/violetA,
+      Resultados/Integración{,} pruebas y lo que sigue/\faFlagCheckered/greenA} {
     \pgfmathsetmacro{\yy}{-14-(\i-1)*17}
     \node[anchor=north west,fill=white,draw=lineA,rounded corners=2.5mm,minimum width=9.4cm,
           minimum height=1.3cm,blur shadow={shadow blur steps=4,shadow opacity=10}]
@@ -174,8 +192,8 @@
 \centering
 \begin{tikzpicture}[>=Stealth, every node/.style={font=\footnotesize}]
   \node[stage=mutedA] (txt) at (0,0) {\faKeyboard\\[1mm]\textbf{Texto SQL}\\{\ttfamily\tiny "SELECT a FROM t;"}};
-  \node[stage=blueA] (lex) at (3.9,0) {\faFont\\[1mm]\textbf{Lexer}\\{\scriptsize ¿qué palabras hay?}};
-  \node[stage=violetA] (par) at (7.8,0) {\faSitemap\\[1mm]\textbf{Parser LL(1)}\\{\scriptsize ¿están en orden?}};
+  \node[stage=blueA] (lex) at (3.9,0) {\faFont\\[1mm]\textbf{Lexer}\\{\scriptsize Laboratorio 4}};
+  \node[stage=violetA] (par) at (7.8,0) {\faSitemap\\[1mm]\textbf{Parser LL(1)}\\{\scriptsize Laboratorio 5}};
   \node[stage=greenA] (ok) at (11.7,0) {\faCheckCircle\\[1mm]\textbf{Aceptada}\\{\scriptsize o error con posición}};
   \draw[->,line width=1pt,mutedA] (txt) -- (lex);
   \draw[->,line width=1pt,mutedA] (lex) -- node[above,font=\tiny,text=mutedA]{tokens} (par);
@@ -185,16 +203,16 @@
 \vspace{8mm}
 \begin{columns}[T]
 \column{0.3\textwidth}
-\begin{card}[blueA]{\faFont\ \ Lab 4}
-Reconocer las palabras y símbolos de la sentencia.
+\begin{card}[blueA]{\faFont\ \ \code{minidb\_lexer}}
+Biblioteca que convierte el texto en tokens.
 \end{card}
 \column{0.3\textwidth}
-\begin{card}[violetA]{\faSitemap\ \ Lab 5}
-Comprobar que forman una consulta válida.
+\begin{card}[violetA]{\faSitemap\ \ \code{minidb\_parser}}
+Biblioteca que valida los tokens con la gramática.
 \end{card}
 \column{0.3\textwidth}
-\begin{card}[greenA]{\faPlug\ \ Juntos}
-Un solo programa: \code{sql\_parser}.
+\begin{card}[greenA]{\faTerminal\ \ \code{sql\_parser}}
+El programa que une las dos.
 \end{card}
 \end{columns}
 \end{frame}
@@ -219,9 +237,32 @@ Un solo programa: \code{sql\_parser}.
 
 \vspace{8mm}
 \begin{card}[violetA]{\faInfoCircle\ \ En esta fase}
-Pasamos de \emph{guardar} datos (Fase 1) a \emph{entender} lo que el usuario pide. Todo lo nuevo
-vive en dos módulos independientes del motor de almacenamiento.
+Pasamos de \emph{guardar} datos (Fase 1) a \emph{entender} lo que pide el usuario. Lo nuevo vive en
+dos bibliotecas que no dependen del motor de almacenamiento.
 \end{card}
+\end{frame}
+
+\begin{frame}{Con qué lo construimos}
+\centering
+\begin{tikzpicture}
+  \foreach \ico/\tl/\dl/\co [count=\i] in {
+      \faCode/C++20/Todo implementado desde cero/blueA,
+      \faCogs/CMake/Una biblioteca por módulo/violetA,
+      \faVial/GoogleTest/Pruebas de cada módulo/greenA,
+      \faLayerGroup/std::variant/Terminales y no terminales en la pila/cyanA,
+      \faTable/std::array/La tabla $M[A{,}a]$ de $11\times19$/amberA,
+      \faSearch/std::optional/Búsqueda de palabras reservadas/roseA,
+      \faCut/std::string\_view/Leer la entrada sin copiarla/blueA,
+      \faExclamationTriangle/-Wconversion/Advertencias estrictas del compilador/violetA} {
+    \pgfmathsetmacro{\cx}{mod(\i-1,4)*3.55}
+    \pgfmathsetmacro{\cy}{-floor((\i-1)/4)*2.25}
+    \node[fill=white,draw=lineA,rounded corners=3mm,minimum width=3.3cm,minimum height=1.95cm,
+          blur shadow={shadow blur steps=4,shadow opacity=10}] (k\i) at (\cx,\cy) {};
+    \node[text=\co,font=\large] at ([yshift=5mm]k\i.center) {\ico};
+    \node[font=\ttfamily\footnotesize\bfseries,text=textA] at ([yshift=-0.5mm]k\i.center) {\tl};
+    \node[font=\tiny,text=mutedA,text width=3cm,align=center] at ([yshift=-5.5mm]k\i.center) {\dl};
+  }
+\end{tikzpicture}
 \end{frame}
 
 % ================================================================ 2 LEXER
@@ -244,18 +285,139 @@ vive en dos módulos independientes del motor de almacenamiento.
 \end{tikzpicture}
 
 \vspace{6mm}
+{\footnotesize\color{mutedA} El lexer recorre la cadena una sola vez, carácter por carácter, y devuelve la lista de tokens
+con su posición. Veamos las piezas.}
+\end{frame}
+
+\begin{frame}[fragile]{Las estructuras}
 \begin{columns}[T]
-\column{0.3\textwidth}
-\begin{card}[blueA]{\faTags\ \ Clasifica}
-Palabras reservadas, identificadores, números, cadenas y operadores.
+\column{0.6\textwidth}
+\archivo{include/minidb/lexer/token.hpp · lexer.hpp}
+\begin{lstlisting}
+struct Token {
+    TokenType type;
+    std::string lexeme;
+    std::size_t line, column;
+};
+
+struct LexResult {
+    std::vector<Token> tokens;         // termina en EOF
+    std::vector<LexicalError> errors;
+};
+
+class Lexer {
+    std::string_view input_;
+    std::size_t pos_ = 0, line_ = 1, column_ = 1;
+public:
+    LexResult Tokenize();
+};
+\end{lstlisting}
+\column{0.36\textwidth}
+\begin{card}[cyanA]{\faLink\ \ La interfaz con el parser}
+\code{LexResult::tokens} es exactamente lo que recibe el Laboratorio~5.
 \end{card}
-\column{0.3\textwidth}
-\begin{card}[cyanA]{\faMapMarker*\ \ Ubica}
-Cada token guarda su línea y su columna.
+\begin{card}[amberA]{\faCut\ \ Sin copias}
+La entrada es un \code{string\_view}; cada token guarda su línea y columna.
 \end{card}
-\column{0.3\textwidth}
-\begin{card}[roseA]{\faBug\ \ Avisa}
-Un carácter inválido se reporta y el análisis continúa.
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Tokenize: decidir por el primer carácter}
+\begin{columns}[T]
+\column{0.62\textwidth}
+\archivo{src/lexer/lexer.cpp}
+\begin{lstlisting}
+while (true) {
+    SkipWhitespace();
+    if (AtEnd()) break;
+    const char c = Peek();
+    if (IsWordStart(c))  tokens.push_back(ScanWord());
+    else if (IsDigit(c)) ScanNumber();
+    else if (c == '\'')  ScanString();
+    else if (c == '=' || c == '<' || c == '>' || c == '!')
+                         ScanOperator();
+    else if (c == ',')   tokens.push_back(ScanPunctuation(kComma));
+    ...
+    else                 ReportUnexpectedCharacter(line_, column_);
+}
+tokens.push_back(Token{kEndOfInput, "", line_, column_});
+\end{lstlisting}
+\column{0.34\textwidth}
+\begin{card}[blueA]{\faRoute\ \ Un despachador}
+Con \code{Peek()} sabemos qué token empieza; cada caso tiene su \code{Scan...}.
+\end{card}
+\begin{card}[roseA]{\faBug\ \ Sin detenerse}
+Un carácter inválido se registra y el ciclo sigue. Al final se agrega \code{EOF}.
+\end{card}
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Palabras reservadas e identificadores}
+\begin{columns}[T]
+\column{0.62\textwidth}
+\archivo{src/lexer/lexer.cpp · ScanWord()}
+\begin{lstlisting}
+while (!AtEnd() && IsWordPart(Peek())) Advance();
+token.lexeme = input_.substr(start, pos_ - start);
+token.type = LookupKeyword(token.lexeme)
+                 .value_or(TokenType::kIdentifier);
+\end{lstlisting}
+\archivo{src/lexer/keywords.cpp}
+\begin{lstlisting}
+constexpr std::array<std::pair<std::string_view, TokenType>, 5>
+    kKeywords{{ {"SELECT", kKeywordSelect}, {"FROM", kKeywordFrom}, ... }};
+
+std::optional<TokenType> LookupKeyword(std::string_view word) {
+    for (const auto& [keyword, type] : kKeywords)
+        if (EqualsIgnoreCase(word, keyword)) return type;
+    return std::nullopt;
+}
+\end{lstlisting}
+\column{0.34\textwidth}
+\begin{card}[violetA]{\faBook\ \ Primero la palabra completa}
+Luego se busca en la tabla: \code{selection} sigue siendo identificador.
+\end{card}
+\begin{card}[cyanA]{\faFont\ \ Sin distinguir mayúsculas}
+\code{select} y \code{SELECT} son la misma palabra reservada.
+\end{card}
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Operadores y posición}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\archivo{ScanOperator() · lexema más largo}
+\begin{lstlisting}
+case '<':
+    type = TokenType::kLess;
+    if (Peek() == '=') {
+        type = TokenType::kLessEqual;
+        lexeme += Advance();
+    } else if (Peek() == '>') {
+        type = TokenType::kNotEqual;
+        lexeme += Advance();
+    }
+    break;
+\end{lstlisting}
+\begin{card}[amberA]{\faRulerHorizontal\ \ Un solo token}
+Antes de decidir se mira el siguiente carácter: \code{<=} y \code{<>} nunca se parten.
+\end{card}
+\column{0.46\textwidth}
+\archivo{Advance() · línea y columna}
+\begin{lstlisting}
+char Lexer::Advance() {
+    const char c = input_[pos_++];
+    if (c == '\n') {
+        ++line_;
+        column_ = 1;
+    } else if (!IsUtf8Continuation(c)) {
+        ++column_;
+    }
+    return c;
+}
+\end{lstlisting}
+\begin{card}[cyanA]{\faMapMarker*\ \ Columnas reales}
+Los bytes de continuación de UTF-8 no cuentan: una \code{ñ} ocupa una sola columna.
 \end{card}
 \end{columns}
 \end{frame}
@@ -271,35 +433,12 @@ Un carácter inválido se reporta y el análisis continúa.
 \textcolor{termop!70!black}{\faSquare}\ operadores\\[1mm]
 \textcolor{termnum}{\faSquare}\ números\\[1mm]
 \textcolor{termpunct!70!black}{\faSquare}\ puntuación\\[4mm]
-{\scriptsize\color{mutedA}Salida real del programa \code{sql\_lexer}.}
+{\scriptsize\color{mutedA}Salida real de \code{sql\_lexer}.}
 \end{columns}
 \end{frame}
 
 % ================================================================ 3 PARSER
 \section{Analizador sintáctico LL(1)}
-
-\begin{frame}{De los tokens a una consulta válida}
-\begin{columns}[c]
-\column{0.5\textwidth}
-\begin{card}[violetA]{\faSitemap\ \ Una gramática propia}
-Definimos las reglas de nuestro subconjunto de SQL: \code{SELECT}, \code{FROM}, \code{WHERE}
-opcional con \code{AND}/\code{OR} y el \code{;} final.
-\end{card}
-\begin{card}[amberA]{\faTable\ \ Una tabla de decisiones}
-Con la pila y el token actual, la tabla dice qué regla usar, sin adivinar ni retroceder. No usa recursión.
-\end{card}
-\column{0.46\textwidth}
-\centering
-\begin{tikzpicture}
-  \foreach \l/\a [count=\i] in {L/{Lee de izquierda\\a derecha}, L/{Deriva por\\la izquierda}, (1)/{Mira 1 token\\adelante}} {
-    \node[draw=violetA,fill=violetA!8,rounded corners=3mm,minimum width=4.6cm,minimum height=1.2cm]
-      (b\i) at (0,{-\i*1.45}) {};
-    \node[font=\fontsize{22}{22}\selectfont\bfseries,text=violetA] at ([xshift=8mm]b\i.west) {\l};
-    \node[anchor=west,align=left,font=\scriptsize,text=textA] at ([xshift=17mm]b\i.west) {\a};
-  }
-\end{tikzpicture}
-\end{columns}
-\end{frame}
 
 \begin{frame}{Nuestra gramática}
 \begin{columns}[c]
@@ -317,20 +456,84 @@ Con la pila y el token actual, la tabla dice qué regla usar, sin adivinar ni re
 \NT{Comp} $\to$ \NT{Operand} \NT{RelOp} \NT{Operand}\\
 \end{tabular}
 \end{tcolorbox}
-{\tiny\color{mutedA}Versión resumida. La completa tiene 24 reglas y 11 no terminales.}
+{\tiny\color{mutedA}Versión resumida. La implementada tiene 24 reglas y 11 no terminales.}
 \column{0.38\textwidth}
 \begin{card}[greenA]{\faCheckCircle\ \ Lista para LL(1)}
-Sin recursión izquierda y factorizada: la tabla no tiene ningún conflicto.
+Las repeticiones \{\,\} se escribieron con reglas auxiliares recursivas por la derecha
+(\NT{ColRest}, \NT{CondRest}, \NT{AndRest}).
 \end{card}
 \begin{card}[amberA]{\faLayerGroup\ \ AND antes que OR}
-La precedencia sale de la forma misma de las reglas.
+La precedencia sale de cómo se anidan las reglas.
+\end{card}
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{La gramática en C++}
+\begin{columns}[T]
+\column{0.62\textwidth}
+\archivo{parser\_ll1/include/minidb/parser/grammar.hpp}
+\begin{lstlisting}
+enum class NonTerminal { kQuery, kSelList, kColRest, ... };
+
+// en la pila conviven terminales y no terminales
+using Symbol = std::variant<TokenType, NonTerminal>;
+
+struct Production {
+    int id;
+    NonTerminal lhs;
+    std::vector<Symbol> rhs;     // vacío = ε
+};
+\end{lstlisting}
+\archivo{parser\_ll1/src/grammar.cpp}
+\begin{lstlisting}
+{3, NT::kSelList, {T::kIdentifier, NT::kColRest}},
+{4, NT::kColRest, {T::kComma, T::kIdentifier, NT::kColRest}},
+{5, NT::kColRest, {}},                                // ε
+\end{lstlisting}
+\column{0.34\textwidth}
+\begin{card}[cyanA]{\faRecycle\ \ Reutilizamos el lexer}
+Los terminales son el mismo \code{TokenType} de la Práctica~4.
+\end{card}
+\begin{card}[violetA]{\faLayerGroup\ \ \code{std::variant}}
+Así una sola pila guarda los dos tipos de símbolo.
+\end{card}
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{La tabla de parseo en C++}
+\begin{columns}[T]
+\column{0.62\textwidth}
+\archivo{parser\_ll1/src/parse\_table.cpp}
+\begin{lstlisting}
+// fila = no terminal, columna = TokenType, celda = regla (0 = error)
+std::array<std::array<int, kTerminalCount>, kNonTerminalCount> cells_{};
+
+ParseTable::ParseTable() {
+    Set(NT::kQuery,   T::kKeywordSelect, 1);
+    Set(NT::kSelList, T::kAsterisk,      2);
+    Set(NT::kColRest, T::kKeywordFrom,   5);     // ε por FOLLOW
+    ...
+}
+
+void ParseTable::Set(NonTerminal nt, TokenType t, int rule) {
+    int& cell = cells_[Row(nt)][Col(t)];
+    if (cell != kError && cell != rule) ++conflicts_;
+    cell = rule;
+}
+\end{lstlisting}
+\column{0.34\textwidth}
+\begin{card}[amberA]{\faTable\ \ Arreglo de $11\times19$}
+El valor del \code{enum} es la fila o la columna: cada consulta es inmediata.
+\end{card}
+\begin{card}[greenA]{\faCheckDouble\ \ Detecta conflictos}
+Una prueba exige \code{Conflicts() == 0}.
 \end{card}
 \end{columns}
 \end{frame}
 
 \newcommand{\X}[1]{\cellcolor{violetA!22}\textbf{\color{violetA!80!black}#1}}
 \newcommand{\Y}[1]{\cellcolor{amberA!28}\textbf{\color{amberA!60!black}#1}}
-\begin{frame}{La tabla de parseo}
+\begin{frame}{La tabla que quedó}
 \centering
 \scriptsize
 \setlength{\tabcolsep}{5pt}
@@ -352,31 +555,125 @@ La precedencia sale de la forma misma de las reglas.
 \end{tabular}
 
 \vspace{3mm}
-{\footnotesize Cada celda es una regla. En C++ es un arreglo de $11\times19$, así que cada decisión es inmediata.
-Las celdas vacías son errores.}
+\pill[violetA]{regla normal}\;\pill[amberA]{regla \eps}\;\pill[mutedA]{vacía = error sintáctico}
 \end{frame}
 
-\begin{frame}{Así trabaja la pila}
-\begin{columns}[c]
-\column{0.42\textwidth}
+\begin{frame}[fragile]{El motor: una pila y un ciclo}
+\begin{columns}[T]
+\column{0.62\textwidth}
+\archivo{parser\_ll1/src/parser.cpp · Parser::Parse()}
+\begin{lstlisting}
+std::vector<Symbol> stack = {T::kEndOfInput, NT::kQuery};
+while (true) {
+    const Token& lookahead = tokens_[pos];
+    const Symbol top = stack.back();
+    if (IsTerminal(top)) {
+        const TokenType expected = std::get<TokenType>(top);
+        if (expected != lookahead.type)
+            return error(lookahead, {expected});
+        if (expected == T::kEndOfInput)
+            return accept;                   // $ contra $
+        stack.pop_back();                    // match
+        ++pos;
+    } else { /* expandir */ }
+}
+\end{lstlisting}
+\column{0.34\textwidth}
+\begin{card}[cyanA]{\faLayerGroup\ \ Pila explícita}
+Un \code{std::vector<Symbol>}: \code{back()} es el tope. Nada de recursión.
+\end{card}
+\begin{card}[greenA]{\faCheck\ \ Terminal en el tope}
+Si coincide con el token se sacan los dos; \code{\$} contra \code{\$} acepta.
+\end{card}
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{El motor: expandir con la tabla}
+\begin{columns}[T]
+\column{0.62\textwidth}
+\archivo{parser\_ll1/src/parser.cpp · Parser::Parse()}
+\begin{lstlisting}
+} else {
+    const NonTerminal nt = std::get<NonTerminal>(top);
+    const int rule = table.Get(nt, lookahead.type);
+    if (rule == ParseTable::kError)
+        return error(lookahead, table.Expected(nt));
+    const Production& p = GetProduction(rule);
+    stack.pop_back();
+    // al revés: el primer símbolo queda en el tope
+    for (auto it = p.rhs.rbegin(); it != p.rhs.rend(); ++it)
+        stack.push_back(*it);
+}
+\end{lstlisting}
+\column{0.34\textwidth}
+\begin{card}[amberA]{\faTable\ \ Una consulta, una decisión}
+\code{table.Get(nt, token)} da la regla. Nunca se prueba otra ni se retrocede.
+\end{card}
+\begin{card}[roseA]{\faShieldVirus\ \ Nunca se cae}
+Ante un error, \code{Parse()} retorna el resultado: no lanza excepciones.
+\end{card}
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Errores con información útil}
+\begin{columns}[T]
+\column{0.62\textwidth}
+\archivo{parser\_ll1/src/parse\_table.cpp}
+\begin{lstlisting}
+// lo esperado = las celdas no vacías de la fila
+for (std::size_t c = 0; c < kTerminalCount; ++c)
+    if (cells_[Row(nt)][c] != kError)
+        expected.push_back(static_cast<TokenType>(c));
+\end{lstlisting}
+\archivo{parser\_ll1/include/minidb/parser/parser.hpp}
+\begin{lstlisting}
+struct SyntaxError {
+    std::string message;
+    std::size_t line, column;    // del token, gracias al lexer
+    Token found;
+    std::vector<TokenType> expected;
+};
+\end{lstlisting}
+\column{0.34\textwidth}
+\begin{card}[roseA]{\faExclamationTriangle\ \ Qué se esperaba}
+No está escrito a mano: sale de la tabla. Si cambia la gramática, los mensajes se actualizan solos.
+\end{card}
+\begin{card}[cyanA]{\faMapMarker*\ \ Dónde}
+La línea y la columna vienen del token que falló.
+\end{card}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Y en la consola…}
+\input{../terminales/slide_errores}
 \centering
-\begin{tikzpicture}
-  \draw[mutedA,line width=1pt] (-1.6,3.2) -- (-1.6,0) -- (1.6,0) -- (1.6,3.2);
-  \foreach \co/\tl [count=\i] in {mutedA/\$, amberA/;, violetA/<CondRest>, violetA/<AndRest>, violetA/<Comp>}
-    \node[slot=\co] (p\i) at (0,{\i*0.58-0.25}) {\tl};
-  \draw[<-,roseA,line width=1pt,>=Stealth] ([xshift=-1mm]p5.west) -- ++(-0.6,0) node[left,font=\scriptsize\bfseries,text=roseA]{tope};
-  \node[font=\footnotesize\bfseries,text=mutedA] at (0,-0.4) {\faLayerGroup\ PILA};
-  \node[font=\scriptsize,text=mutedA] at (0,4.0) {entrada:\;\code{\color{textA}edad >= 18 ;}};
-\end{tikzpicture}
-\column{0.54\textwidth}
-\begin{card}[amberA]{\faProjectDiagram\ \ Expandir}
-Si arriba hay una regla (violeta), se reemplaza por su lado derecho según la tabla.
+{\footnotesize Cada error indica \textbf{línea}, \textbf{columna}, qué encontró y qué esperaba.}
+\end{frame}
+
+\begin{frame}[fragile]{La traza paso a paso}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\archivo{parser\_ll1/src/parser.cpp}
+\begin{lstlisting}
+struct TraceStep {
+    std::size_t step;
+    std::string stack, input, action;
+};
+
+// en cada vuelta del ciclo, antes de actuar
+TraceStep row;
+row.step  = result.trace.size() + 1;
+row.stack = StackToString(stack);
+row.input = RemainingInput(pos);
+row.action = "R" + std::to_string(rule) + ": " + ToString(p);
+result.trace.push_back(row);
+\end{lstlisting}
+\column{0.46\textwidth}
+\begin{card}[violetA]{\faStream\ \ Separada de la impresión}
+El parser solo guarda los pasos. \code{FormatTrace()} los convierte en una tabla alineada para la consola.
 \end{card}
-\begin{card}[greenA]{\faCheck\ \ Emparejar}
-Si arriba hay un token y coincide con la entrada, se quitan los dos y se avanza.
-\end{card}
-\begin{card}[roseA]{\faTimes\ \ Error}
-Si no coinciden o la celda está vacía, se detiene y dice qué esperaba.
+\begin{card}[greenA]{\faVial\ \ También se prueba}
+Las pruebas revisan la primera y la última fila de la traza.
 \end{card}
 \end{columns}
 \end{frame}
@@ -384,60 +681,77 @@ Si no coinciden o la celda está vacía, se detiene y dice qué esperaba.
 \begin{frame}{El parser en acción}
 \input{../terminales/slide_traza}
 \centering
-{\footnotesize Cada línea es un paso: la \textcolor{violetA}{\textbf{pila}}, lo que queda de \textcolor{blueA}{\textbf{entrada}}
-y la \textcolor{amberA}{\textbf{regla}} aplicada.}
-\end{frame}
-
-\begin{frame}{Y cuando algo está mal}
-\input{../terminales/slide_errores}
-\centering
-{\footnotesize Siempre indica \textbf{línea}, \textbf{columna}, qué encontró y qué esperaba, y el programa nunca se cae.}
+{\footnotesize Salida real de \code{sql\_parser}: la \textcolor{violetA}{\textbf{pila}}, la \textcolor{blueA}{\textbf{entrada}} y la \textcolor{amberA}{\textbf{regla}} aplicada en cada paso.}
 \end{frame}
 
 % ================================================================ 4 RESULTADOS
 \section{Resultados}
 
-\begin{frame}{Cómo quedó organizado}
-\centering
-\begin{tikzpicture}[>=Stealth]
-  \node[ffile=blueA] (l) at (0,1.2) {\textcolor{blueA}{\faFont}\ \textbf{minidb\_lexer}\\[0.5mm] Lab 4: tokens y errores léxicos};
-  \node[ffile=violetA] (p) at (4.9,1.2) {\textcolor{violetA}{\faSitemap}\ \textbf{minidb\_parser}\\[0.5mm] Lab 5: gramática, tabla y pila};
-  \node[ffile=greenA] (e) at (9.8,1.2) {\textcolor{greenA}{\faTerminal}\ \textbf{sql\_parser}\\[0.5mm] El programa que los une};
-  \draw[->,line width=1pt,mutedA] (l) -- node[above,font=\tiny]{tokens} (p);
-  \draw[->,line width=1pt,mutedA] (p) -- (e);
-  \node[ffile=amberA] (t) at (2.45,-0.8) {\textcolor{amberA}{\faVial}\ \textbf{Pruebas}\\[0.5mm] GTest para cada módulo};
-  \node[ffile=cyanA] (d) at (7.35,-0.8) {\textcolor{cyanA}{\faBook}\ \textbf{Documentación}\\[0.5mm] Gramática, informe y demo};
-\end{tikzpicture}
+\begin{frame}[fragile]{Integración: el lexer alimenta al parser}
+\begin{columns}[T]
+\column{0.62\textwidth}
+\archivo{parser\_ll1/src/sql\_parser\_main.cpp}
+\begin{lstlisting}
+const LexResult lex = Lexer(input).Tokenize();         // Práctica 4
+if (!lex.Ok()) return 1;           // errores léxicos: no llega al parser
 
-\vspace{4mm}
-\begin{card}[greenA]{\faPlug\ \ Integración limpia}
-El parser recibe la misma lista de tokens que entrega el lexer: no tuvimos que cambiar nada de la práctica anterior.
+const ParseResult result = Parser(lex.tokens).Parse(); // Práctica 5
+if (show_trace) std::printf("%s\n", FormatTrace(result.trace).c_str());
+return result.Ok() ? 0 : 1;
+\end{lstlisting}
+\archivo{CMakeLists.txt}
+\begin{lstlisting}
+add_library(minidb_parser grammar.cpp parse_table.cpp parser.cpp)
+target_link_libraries(minidb_parser PUBLIC minidb_lexer)
+\end{lstlisting}
+\column{0.34\textwidth}
+\begin{card}[greenA]{\faPlug\ \ Sin tocar el lexer}
+El parser recibe el mismo \code{vector<Token>}.
 \end{card}
+\begin{card}[blueA]{\faCubes\ \ Bibliotecas separadas}
+\code{minidb\_parser} solo depende de \code{minidb\_lexer}.
+\end{card}
+\end{columns}
 \end{frame}
 
-\begin{frame}{Pruebas}
-\begin{columns}[c]
-\column{0.4\textwidth}
+\begin{frame}[fragile]{Pruebas}
+\begin{columns}[T]
+\column{0.58\textwidth}
+\archivo{parser\_ll1/tests/parser\_test.cpp}
+\begin{lstlisting}
+TEST(ParserErrorTest, MissingTableName) {
+    const SyntaxError e = ExpectRejected("SELECT * FROM ;");
+    EXPECT_EQ(e.found.type, T::kSemicolon);
+    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kIdentifier}));
+}
+
+TEST(ParseTableTest, HasNoConflicts) {
+    EXPECT_EQ(ParseTable().Conflicts(), 0U);
+}
+\end{lstlisting}
+\column{0.38\textwidth}
 \centering
 \begin{tikzpicture}[font=\scriptsize]
-  \foreach \lbl/\n/\co [count=\i] in {Lexer/49/blueA, Gramática y tabla/5/cyanA,
-       Consultas válidas/10/greenA, Errores/20/roseA, Traza/2/amberA} {
-    \pgfmathsetmacro{\yy}{-\i*0.72}
+  \foreach \lbl/\n/\co [count=\i] in {Lexer/49/blueA, Tabla/5/cyanA,
+       Válidas/10/greenA, Errores/20/roseA, Traza/2/amberA} {
+    \pgfmathsetmacro{\yy}{-\i*0.62}
     \node[anchor=east,text=textA] at (0,\yy) {\lbl};
-    \fill[lineA,rounded corners=1mm] (0.15,\yy-0.17) rectangle (3.6,\yy+0.17);
-    \fill[\co,rounded corners=1mm] (0.15,\yy-0.17) rectangle ({0.15+3.45*\n/49},\yy+0.17);
-    \node[anchor=west,font=\scriptsize\bfseries,text=\co!80!black] at ({0.25+3.45*\n/49},\yy) {\n};
+    \fill[lineA,rounded corners=1mm] (0.15,\yy-0.15) rectangle (3.2,\yy+0.15);
+    \fill[\co,rounded corners=1mm] (0.15,\yy-0.15) rectangle ({0.15+3.05*\n/49},\yy+0.15);
+    \node[anchor=west,font=\scriptsize\bfseries,text=\co!80!black] at ({0.25+3.05*\n/49},\yy) {\n};
   }
 \end{tikzpicture}
-\column{0.58\textwidth}
-\input{../terminales/slide_pruebas}
+\vspace{2mm}
+\begin{card}[greenA]{\faCheckCircle\ \ \code{ctest}}
+\code{100\% tests passed, 0 tests failed out of 86}
+\end{card}
 \end{columns}
 \end{frame}
 
 \begin{frame}{El avance en números}
 \centering
 \vspace{4mm}
-\stat{blueA}{\faCubes}{2}{módulos nuevos}\hspace{3mm}%
+\stat{blueA}{\faCubes}{2}{bibliotecas nuevas}\hspace{3mm}%
 \stat{violetA}{\faListOl}{24}{reglas de gramática}\hspace{3mm}%
 \stat{greenA}{\faVial}{86}{pruebas en verde}\hspace{3mm}%
 \stat{amberA}{\faBalanceScale}{0}{conflictos en la tabla}
