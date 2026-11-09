@@ -842,12 +842,20 @@ Todo está en [`parser_ll1/`](parser_ll1/): la gramática, FIRST/FOLLOW y la tab
 Código de salida: `0` aceptada, `1` error léxico o sintáctico, `2` por uso incorrecto o error de lectura.
 
 ```text
-PASO | PILA                             | ENTRADA              | ACCION
-------------------------------------------------------------------------
-1    | $ <Query>                        | SELECT * FROM id ; $ | R1: <Query> -> SELECT <SelList> FROM id <WhereOpt> ;
+$ ./build/sql_parser -e "SELECT * FROM t;"
+PASO | PILA                                    | ENTRADA              | ACCION
+------------------------------------------------------------------------------
+1    | $ <Query>                               | SELECT * FROM id ; $ | R1: <Query> -> SELECT <SelList> FROM id <WhereOpt> ;
 2    | $ ; <WhereOpt> id FROM <SelList> SELECT | SELECT * FROM id ; $ | match SELECT
-...
-9    | $                                | $                    | aceptar
+3    | $ ; <WhereOpt> id FROM <SelList>        | * FROM id ; $        | R2: <SelList> -> *
+4    | $ ; <WhereOpt> id FROM *                | * FROM id ; $        | match *
+5    | $ ; <WhereOpt> id FROM                  | FROM id ; $          | match FROM
+6    | $ ; <WhereOpt> id                       | id ; $               | match id
+7    | $ ; <WhereOpt>                          | ; $                  | R7: <WhereOpt> -> ε
+8    | $ ;                                     | ; $                  | match ;
+9    | $                                       | $                    | aceptar
+
+RESULTADO: ACEPTADA (9 pasos)
 ```
 
 ### Pruebas
