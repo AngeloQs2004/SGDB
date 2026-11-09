@@ -733,7 +733,7 @@ TEST(ParseTableTest, HasNoConflicts) {
 \centering
 \begin{tikzpicture}[font=\scriptsize]
   \foreach \lbl/\n/\co [count=\i] in {Lexer/49/blueA, Tabla/5/cyanA,
-       Válidas/10/greenA, Errores/20/roseA, Traza/2/amberA} {
+       Válidas/11/greenA, Errores/20/roseA, Traza/2/amberA} {
     \pgfmathsetmacro{\yy}{-\i*0.62}
     \node[anchor=east,text=textA] at (0,\yy) {\lbl};
     \fill[lineA,rounded corners=1mm] (0.15,\yy-0.15) rectangle (3.2,\yy+0.15);
@@ -743,7 +743,7 @@ TEST(ParseTableTest, HasNoConflicts) {
 \end{tikzpicture}
 \vspace{2mm}
 \begin{card}[greenA]{\faCheckCircle\ \ \code{ctest}}
-\code{100\% tests passed, 0 tests failed out of 86}
+\code{100\% tests passed, 0 tests failed out of 87}
 \end{card}
 \end{columns}
 \end{frame}
@@ -753,7 +753,7 @@ TEST(ParseTableTest, HasNoConflicts) {
 \vspace{4mm}
 \stat{blueA}{\faCubes}{2}{bibliotecas nuevas}\hspace{3mm}%
 \stat{violetA}{\faListOl}{24}{reglas de gramática}\hspace{3mm}%
-\stat{greenA}{\faVial}{86}{pruebas en verde}\hspace{3mm}%
+\stat{greenA}{\faVial}{87}{pruebas en verde}\hspace{3mm}%
 \stat{amberA}{\faBalanceScale}{0}{conflictos en la tabla}
 
 \vspace{8mm}
