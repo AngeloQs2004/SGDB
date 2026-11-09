@@ -7,17 +7,15 @@
 \usepackage[scaled=0.88]{FiraMono}
 \usepackage{upquote}
 \usepackage{amsmath,amssymb}
-\usepackage{booktabs,array,colortbl}
-\usepackage{listings}
+\usepackage{array,colortbl}
 \usepackage{fontawesome5}
 \usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc,shadows.blur,fit,backgrounds}
+\usetikzlibrary{positioning,arrows.meta,calc,shadows.blur}
 \usepackage[most]{tcolorbox}
 \input{../terminal_estilo.tex}
 
 % ================================================================ paleta
 \definecolor{ink}{HTML}{0B1020}
-\definecolor{ink2}{HTML}{151B33}
 \definecolor{paper}{HTML}{F7F8FC}
 \definecolor{textA}{HTML}{1E293B}
 \definecolor{mutedA}{HTML}{64748B}
@@ -28,37 +26,27 @@
 \definecolor{roseA}{HTML}{F43F5E}
 \definecolor{greenA}{HTML}{10B981}
 \definecolor{blueA}{HTML}{3B82F6}
-% tipos de simbolo (animacion de la pila)
-\colorlet{nt}{violetA}
-\colorlet{kw}{blueA}
-\colorlet{lit}{cyanA}
-\colorlet{op}{amberA}
-\colorlet{fin}{mutedA}
 
 \newcommand{\NT}[1]{\textcolor{violetA}{$\langle$\textit{#1}$\rangle$}}
 \newcommand{\Tm}[1]{\textcolor{blueA}{\texttt{#1}}}
 \newcommand{\eps}{\ensuremath{\varepsilon}}
 \newcommand{\code}[1]{\texttt{#1}}
 
-% ================================================================ beamer base
+% ================================================================ plantilla
 \setbeamertemplate{navigation symbols}{}
 \setbeamercolor{normal text}{fg=textA}
 \setbeamercolor{structure}{fg=violetA}
-\setbeamercolor{alerted text}{fg=roseA}
 \setbeamertemplate{itemize item}{\textcolor{violetA}{\scriptsize$\blacktriangleright$}}
-\setbeamertemplate{itemize subitem}{\textcolor{cyanA}{\tiny$\bullet$}}
 \setbeamertemplate{background canvas}{\tikz\fill[paper](0,0)rectangle(\paperwidth,\paperheight);}
-\setbeamersize{text margin left=9mm, text margin right=9mm}
+\setbeamersize{text margin left=10mm, text margin right=10mm}
 
-% Titulo de cada diapositiva: etiqueta de la seccion + titulo + barra degradada
 \setbeamertemplate{frametitle}{%
-  \vspace*{1.5mm}%
-  {\tiny\bfseries\color{cyanA}\MakeUppercase{\insertsectionhead}}\par\vspace{0.6mm}%
-  {\large\bfseries\color{textA}\insertframetitle}\par\vspace{1mm}%
+  \vspace*{2mm}%
+  {\tiny\bfseries\color{cyanA}\MakeUppercase{\insertsectionhead}}\par\vspace{0.5mm}%
+  {\Large\bfseries\color{textA}\insertframetitle}\par\vspace{1.2mm}%
   \tikz\shade[left color=violetA,right color=cyanA,rounded corners=1pt](0,0)rectangle(2.2,0.07);%
 }
 
-% Pie: barra de progreso degradada + numero
 \setbeamertemplate{footline}{%
   \begin{tikzpicture}[remember picture,overlay]
     \fill[lineA](current page.south west)rectangle([yshift=1.1mm]current page.south east);
@@ -68,123 +56,30 @@
       at (current page.south east){Angel\_DB \,·\, Fase 2 \quad \textbf{\insertframenumber}\,/\,\inserttotalframenumber};
   \end{tikzpicture}}
 
-% ================================================================ codigo
-\lstset{
-  language=C++, basicstyle=\ttfamily\scriptsize, columns=fullflexible, keepspaces=true,
-  backgroundcolor=\color{white}, frame=single, rulecolor=\color{lineA}, framesep=4pt,
-  xleftmargin=4pt, xrightmargin=4pt, showstringspaces=false, breaklines=true,
-  keywordstyle=\color{violetA}\bfseries, commentstyle=\color{mutedA}\itshape,
-  stringstyle=\color{amberA!80!black},
-  emph={Token,TokenType,LexResult,Symbol,NonTerminal,Production,ParseTable,Parser,
-        ParseResult,SyntaxError,TraceStep,Lexer}, emphstyle=\color{cyanA!70!black}\bfseries,
-  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
-           {ε}{{$\varepsilon$}}1
-}
-
-% ================================================================ tarjetas
+% tarjeta con borde de color a la izquierda
 \newtcolorbox{card}[2][violetA]{enhanced, colback=white, colframe=lineA, boxrule=0.5pt,
-  arc=2.5mm, left=2.5mm, right=2.5mm, top=1.4mm, bottom=1.4mm,
-  borderline west={1.2mm}{0pt}{#1},
+  arc=2.5mm, left=3mm, right=3mm, top=1.6mm, bottom=1.6mm, borderline west={1.2mm}{0pt}{#1},
   title={\textcolor{#1}{#2}}, coltitle=textA, fonttitle=\bfseries\small,
-  attach title to upper={\par\vspace{0.6mm}}, fontupper=\scriptsize, before skip=1.5mm, after skip=1.5mm,
-  drop fuzzy shadow=black!18}
+  attach title to upper={\par\vspace{1mm}}, fontupper=\footnotesize, drop fuzzy shadow=black!15}
 
-\newcommand{\pill}[2][violetA]{\tikz[baseline=(p.base)]\node[fill=#1!15,text=#1!80!black,
-  rounded corners=2.2mm,inner xsep=2.2mm,inner ysep=0.9mm,font=\scriptsize\bfseries](p){#2};}
-
-% ================================================================ secciones
-\newcommand{\seclist}{Introducción,Lab 4 · Analizador léxico,Lab 5 · Gramática LL(1),Lab 5 · Implementación del parser,Pruebas y resultados,Conclusiones}
-
-\AtBeginSection{%
-\begingroup
-\setbeamertemplate{footline}{}
-\begin{frame}[plain]
-\begin{tikzpicture}[remember picture,overlay]
-  \fill[ink](current page.south west)rectangle(current page.north east);
-  \fill[violetA,opacity=0.22](current page.north east)circle(4.2cm);
-  \fill[cyanA,opacity=0.14]([xshift=-1cm]current page.south east)circle(2.6cm);
-  \node[anchor=west,font=\fontsize{150}{150}\selectfont\bfseries,text=white,opacity=0.07]
-    at ([xshift=6mm,yshift=4mm]current page.west){0\thesection};
-  \node[anchor=west,font=\scriptsize\bfseries,text=cyanA] at ([xshift=12mm,yshift=24mm]current page.west)
-    {SECCIÓN 0\thesection};
-  \node[anchor=west,font=\fontsize{24}{28}\selectfont\bfseries,text=white,text width=11.5cm]
-    at ([xshift=11mm,yshift=14mm]current page.west){\insertsectionhead};
-  \shade[left color=violetA,right color=cyanA]([xshift=12mm,yshift=4mm]current page.west)
-    rectangle ++(3,0.09);
-  % mapa de secciones
-  \foreach \s [count=\i] in \seclist {
-    \pgfmathsetmacro{\yy}{-4-\i*4.8}
-    \ifnum\i=\thesection
-      \fill[cyanA]([xshift=12mm,yshift=\yy mm]current page.west)circle(1.1mm);
-      \node[anchor=west,font=\scriptsize\bfseries,text=white]at([xshift=15mm,yshift=\yy mm]current page.west){\s};
-    \else
-      \fill[white,opacity=0.3]([xshift=12mm,yshift=\yy mm]current page.west)circle(0.7mm);
-      \node[anchor=west,font=\scriptsize,text=white,opacity=0.45]at([xshift=15mm,yshift=\yy mm]current page.west){\s};
-    \fi
-  }
-\end{tikzpicture}
-\end{frame}
-\endgroup}
+% cifra grande
+\newcommand{\stat}[4]{% color, icono, numero, texto
+  \tikz\node[fill=white,draw=lineA,rounded corners=3mm,minimum width=3cm,minimum height=2.6cm,
+    align=center,blur shadow={shadow blur steps=4,shadow opacity=12}]
+    {\textcolor{#1}{\Large #2}\\[1.5mm]{\fontsize{26}{28}\selectfont\bfseries\color{#1}#3}\\[1mm]
+     {\scriptsize\color{mutedA}#4}};}
 
 \tikzset{
-  stage/.style={draw=#1, fill=#1!10, rounded corners=3mm, minimum width=2.9cm, minimum height=1.55cm,
+  stage/.style={draw=#1, fill=#1!10, rounded corners=3mm, minimum width=2.8cm, minimum height=1.6cm,
                 align=center, line width=0.8pt, blur shadow={shadow blur steps=4,shadow opacity=12}},
-  tok/.style={draw=#1, fill=#1!15, text=#1!60!black, rounded corners=0.8mm, font=\ttfamily\tiny\bfseries,
-              inner sep=1.2mm},
-  lexq/.style={diamond, aspect=2.2, draw=violetA, fill=violetA!10, inner sep=1pt, font=\ttfamily\scriptsize\bfseries},
-  lexb/.style={draw=#1, fill=#1!12, rounded corners=1.5mm, minimum width=2.2cm, minimum height=0.55cm,
-               font=\ttfamily\scriptsize\bfseries, text=#1!60!black},
-  letter/.style={draw=#1, fill=#1!10, rounded corners=3mm, minimum width=3.9cm,
-                 minimum height=2.5cm, align=center, line width=0.8pt, blur shadow={shadow blur steps=4,shadow opacity=12}},
-  cbox/.style={draw=#1, fill=#1!8, rounded corners=3mm, minimum width=5.6cm, minimum height=2.3cm, inner sep=2.5mm,
-               align=left, line width=0.8pt, font=\footnotesize},
-  ffile/.style={draw=#1, fill=white, rounded corners=2.5mm, minimum width=4.3cm, minimum height=1.6cm,
-                align=left, text width=4cm, font=\scriptsize, line width=0.7pt,
+  chip/.style={draw=#1, fill=#1!15, text=#1!60!black, rounded corners=1mm,
+               font=\ttfamily\scriptsize\bfseries, inner sep=1.5mm},
+  slot/.style={draw=#1, fill=#1!14, text=#1!60!black, rounded corners=1.2mm, minimum width=2.8cm,
+               minimum height=0.5cm, font=\ttfamily\scriptsize\bfseries},
+  ffile/.style={draw=#1, fill=white, rounded corners=2.5mm, minimum width=4.2cm, minimum height=1.45cm,
+                align=left, text width=3.9cm, font=\scriptsize, line width=0.7pt,
                 blur shadow={shadow blur steps=4,shadow opacity=10}},
 }
-
-% ================================================================ animacion de la pila
-\tikzset{
-  sym/.style={draw=#1, fill=#1!14, text=#1!60!black, rounded corners=1.2mm, minimum width=3.1cm,
-              minimum height=0.46cm, font=\ttfamily\scriptsize\bfseries, line width=0.6pt},
-  cell/.style={draw=#1, fill=#1!12, text=#1!60!black, rounded corners=1mm, minimum width=0.84cm,
-              minimum height=0.62cm, font=\ttfamily\scriptsize\bfseries, line width=0.6pt},
-}
-% #1 paso, #2 pila (fondo->tope), #3 entrada, #4 accion (coloreada), #5 total de pasos
-\newcommand{\pilaPaso}[5]{%
-\resizebox{\linewidth}{!}{%
-\begin{tikzpicture}
-  \useasboundingbox (-1.6,-0.6) rectangle (13.9,5.0);
-  % --- pila
-  \node[font=\footnotesize\bfseries,text=mutedA,anchor=west] at (-0.2,-0.3) {\faLayerGroup\ \ PILA};
-  \draw[mutedA,line width=1pt] (-0.15,4.75) -- (-0.15,0.05) -- (3.35,0.05) -- (3.35,4.75);
-  \foreach \sk/\st [count=\i] in {#2} {
-    \node[sym=\sk] (s\i) at (1.6,{0.05+\i*0.55-0.24}) {\st};
-    \xdef\pilaTope{\i}
-  }
-  \draw[{Stealth[length=2mm]}-,roseA,line width=1pt] (s\pilaTope.west) ++(-0.22,0) -- ++(-0.7,0)
-     node[left,font=\scriptsize\bfseries,text=roseA]{tope};
-  % --- entrada
-  \node[font=\footnotesize\bfseries,text=mutedA,anchor=west] at (4.4,4.6) {\faStream\ \ ENTRADA RESTANTE};
-  \foreach \sk/\st [count=\i] in {#3} {
-    \node[cell=\sk] (c\i) at ({4.4+\i*0.93-0.45},3.85) {\st};
-  }
-  \draw[{Stealth[length=2mm]}-,roseA,line width=1pt] (c1.south) -- ++(0,-0.5)
-     node[below,font=\scriptsize\bfseries,text=roseA]{lookahead};
-  % --- accion
-  \node[anchor=north west,fill=termbg,rounded corners=2mm,inner sep=3mm,text width=8.6cm,
-        font=\ttfamily\small,text=termfg] at (4.4,2.15)
-     {{\color{termdim}\scriptsize ACCIÓN}\\[1mm] #4};
-  % --- progreso
-  \node[anchor=east,font=\small\bfseries,text=violetA] at (13.8,-0.3) {Paso #1 / #5};
-  \fill[lineA,rounded corners=0.6mm] (4.4,-0.36) rectangle (11.6,-0.24);
-  \shade[left color=violetA,right color=cyanA,rounded corners=0.6mm] (4.4,-0.36)
-     rectangle ({4.4+7.2*#1/#5},-0.24);
-\end{tikzpicture}}}
-
-% ================================================================ datos
-\title{Analizador léxico y sintáctico LL(1)}
-\subtitle{Angel\_DB --- Fase 2 · Prácticas de laboratorio 4 y 5}
 
 \begin{document}
 
@@ -198,12 +93,11 @@
   \fill[cyanA,opacity=0.16]([xshift=2cm]current page.south west)circle(2.8cm);
   \fill[amberA,opacity=0.10]([xshift=-3.5cm,yshift=1.2cm]current page.south east)circle(1.3cm);
 
-  % arbol de derivacion decorativo (la regla 1 de nuestra gramatica)
   \begin{scope}[shift={([xshift=-4.6cm,yshift=1.0cm]current page.east)}, opacity=0.55,
      every node/.style={font=\ttfamily\tiny\bfseries, rounded corners=1mm, inner sep=1.6mm}]
     \node[fill=violetA,text=white] (q) at (0,1.9) {<Query>};
     \foreach \lbl/\x/\co [count=\i] in {SELECT/-3.0/blueA, <SelList>/-1.75/violetA, FROM/-0.55/blueA,
-                                       id/0.45/cyanA, <WhereOpt>/1.65/violetA, ;/2.85/amberA} {
+                                        id/0.45/cyanA, <WhereOpt>/1.65/violetA, ;/2.85/amberA} {
       \node[fill=\co,text=white] (n\i) at (\x,0.6) {\lbl};
       \draw[white,opacity=0.6,line width=0.5pt] (q.south) -- (n\i.north);
     }
@@ -213,7 +107,6 @@
     \draw[white,opacity=0.6] (n2.south) -- (a1.north) (n5.south) -- (a2.north) (n5.south) -- (a3.north);
   \end{scope}
 
-  % escudo
   \node[fill=white,rounded corners=3mm,inner sep=2mm,anchor=north west]
      at ([xshift=9mm,yshift=-8mm]current page.north west)
      {\includegraphics[height=1.55cm]{../informe/Escudo_UNSA.png}};
@@ -223,16 +116,14 @@
       Escuela Profesional de Ciencia de la Computación\\
       Estructuras de Datos Avanzadas};
 
-  % titulo
   \node[anchor=west] at ([xshift=9mm,yshift=15mm]current page.west)
      {\tikz\node[fill=cyanA!20,text=cyanA,rounded corners=2.2mm,font=\scriptsize\bfseries,
-       inner xsep=2.5mm,inner ysep=1mm]{FASE 2 · AVANCE};};
+       inner xsep=2.5mm,inner ysep=1mm]{AVANCE · FASE 2};};
   \node[anchor=west,align=left,text=white,font=\fontsize{25}{29}\selectfont\bfseries]
-     at ([xshift=9mm,yshift=-3mm]current page.west) {Analizador léxico\\y sintáctico LL(1)};
+     at ([xshift=9mm,yshift=-3mm]current page.west) {Angel\_DB entiende\\consultas SQL};
   \node[anchor=west,text=cyanA,font=\small] at ([xshift=9mm,yshift=-16mm]current page.west)
-     {Angel\_DB \,—\, Prácticas de laboratorio 4 y 5};
+     {Analizador léxico + analizador sintáctico LL(1)};
 
-  % integrantes
   \node[anchor=south west,align=left,font=\scriptsize,text=white]
      at ([xshift=9mm,yshift=8mm]current page.south west)
      {\textcolor{cyanA}{\faUser}\ \ Condori Pallardel, Emilio Alejandro\\[1mm]
@@ -253,316 +144,199 @@
   \fill[violetA,opacity=0.3]([xshift=5.2cm,yshift=-2cm]current page.north west)circle(1.6cm);
   \node[anchor=north west,text=cyanA,font=\scriptsize\bfseries] at ([xshift=8mm,yshift=-14mm]current page.north west){AGENDA};
   \node[anchor=north west,text=white,font=\fontsize{30}{34}\selectfont\bfseries] at ([xshift=8mm,yshift=-19mm]current page.north west){Índice};
-  \node[anchor=north west,text=white,opacity=0.7,font=\scriptsize,text width=3.8cm,align=left]
-     at ([xshift=8mm,yshift=-35mm]current page.north west)
-     {Recorremos lo que pedía cada laboratorio, cómo lo resolvimos y qué parte del código lo implementa.};
   \node[anchor=south west,fill=white,rounded corners=2mm,inner sep=1.5mm]
      at ([xshift=8mm,yshift=8mm]current page.south west){\includegraphics[height=0.9cm]{../informe/Escudo_UNSA.png}};
 
   \foreach \ti/\de/\ico/\co [count=\i] in {
-      Introducción/La Fase 2 y lo que pedían los dos laboratorios/\faCompass/cyanA,
-      Lab 4 · Analizador léxico/Del texto a los tokens: idea{,} estructuras y ejecución/\faFont/blueA,
-      Lab 5 · Gramática LL(1)/Gramática{,} recursión izquierda{,} FIRST{,} FOLLOW y tabla M/\faSitemap/violetA,
-      Lab 5 · Implementación del parser/Tabla en C++{,} motor con pila{,} errores y traza/\faCogs/amberA,
-      Pruebas y resultados/86 pruebas automatizadas y escenarios del enunciado/\faVial/greenA,
-      Conclusiones/Qué aprendimos y qué sigue en el proyecto/\faFlagCheckered/roseA} {
-    \pgfmathsetmacro{\yy}{-9-(\i-1)*12.6}
+      La Fase 2/Qué buscábamos y dónde está el proyecto/\faCompass/cyanA,
+      Analizador léxico/Del texto SQL a los tokens/\faFont/blueA,
+      Analizador sintáctico LL(1)/De los tokens a una consulta válida/\faSitemap/violetA,
+      Resultados/Pruebas{,} números del avance y lo que sigue/\faFlagCheckered/greenA} {
+    \pgfmathsetmacro{\yy}{-14-(\i-1)*17}
     \node[anchor=north west,fill=white,draw=lineA,rounded corners=2.5mm,minimum width=9.4cm,
-          minimum height=1.05cm,blur shadow={shadow blur steps=4,shadow opacity=10}]
+          minimum height=1.3cm,blur shadow={shadow blur steps=4,shadow opacity=10}]
        (r\i) at ([xshift=60mm,yshift=\yy mm]current page.north west) {};
     \fill[\co] ([xshift=0.1mm,yshift=-1.5mm]r\i.north west) rectangle ([xshift=1.3mm,yshift=1.5mm]r\i.south west);
-    \node[circle,fill=\co!15,text=\co,font=\small\bfseries,minimum size=7mm] (b\i)
-       at ([xshift=8mm]r\i.west) {0\i};
-    \node[anchor=north west,font=\small\bfseries,text=textA] at ([xshift=4mm,yshift=2.1mm]b\i.north east) {\ti};
-    \node[anchor=north west,font=\scriptsize,text=mutedA] at ([xshift=4mm,yshift=-2.1mm]b\i.east) {\de};
-    \node[text=\co!70,font=\normalsize] at ([xshift=-6mm]r\i.east) {\ico};
+    \node[circle,fill=\co!15,text=\co,font=\small\bfseries,minimum size=8mm] (b\i)
+       at ([xshift=9mm]r\i.west) {0\i};
+    \node[anchor=north west,font=\normalsize\bfseries,text=textA] at ([xshift=4mm,yshift=2.4mm]b\i.north east) {\ti};
+    \node[anchor=north west,font=\scriptsize,text=mutedA] at ([xshift=4mm,yshift=-2.2mm]b\i.east) {\de};
+    \node[text=\co!70,font=\large] at ([xshift=-7mm]r\i.east) {\ico};
   }
 \end{tikzpicture}
 \end{frame}
 \endgroup
 
-% ================================================================ 1 INTRODUCCION
-\section{Introducción}
+% ================================================================ 1 LA FASE 2
+\section{La Fase 2}
 
-\begin{frame}{La Fase 2 en una imagen}
+\begin{frame}{El objetivo: que el sistema entienda una consulta}
 \centering
-\begin{tikzpicture}[>=Stealth, every node/.style={font=\footnotesize}, scale=0.92, transform shape]
+\begin{tikzpicture}[>=Stealth, every node/.style={font=\footnotesize}]
   \node[stage=mutedA] (txt) at (0,0) {\faKeyboard\\[1mm]\textbf{Texto SQL}\\{\ttfamily\tiny "SELECT a FROM t;"}};
-  \node[stage=blueA] (lex) at (4.3,0) {\faFont\\[1mm]\textbf{Lexer}\\{\scriptsize Laboratorio 4}};
-  \node[stage=violetA] (par) at (8.6,0) {\faSitemap\\[1mm]\textbf{Parser LL(1)}\\{\scriptsize Laboratorio 5}};
-  \node[stage=greenA] (ok) at (12.4,0) {\faCheckCircle\\[1mm]\textbf{Aceptada}\\{\scriptsize o error con posición}};
+  \node[stage=blueA] (lex) at (3.9,0) {\faFont\\[1mm]\textbf{Lexer}\\{\scriptsize ¿qué palabras hay?}};
+  \node[stage=violetA] (par) at (7.8,0) {\faSitemap\\[1mm]\textbf{Parser LL(1)}\\{\scriptsize ¿están en orden?}};
+  \node[stage=greenA] (ok) at (11.7,0) {\faCheckCircle\\[1mm]\textbf{Aceptada}\\{\scriptsize o error con posición}};
   \draw[->,line width=1pt,mutedA] (txt) -- (lex);
-  \draw[->,line width=1pt,mutedA] (lex) -- (par);
+  \draw[->,line width=1pt,mutedA] (lex) -- node[above,font=\tiny,text=mutedA]{tokens} (par);
   \draw[->,line width=1pt,mutedA] (par) -- (ok);
-  % tokens viajando
-  \node[tok=blueA] at (5.5,-1.45) {SELECT};
-  \node[tok=cyanA] at (6.35,-1.45) {id};
-  \node[tok=blueA] at (7.05,-1.45) {FROM};
-  \node[tok=cyanA] at (7.8,-1.45) {id};
-  \node[tok=amberA] at (8.35,-1.45) {;};
-  \node[tok=mutedA] at (8.85,-1.45) {\$};
-  \draw[->,mutedA,dashed] (lex.south) |- (5.0,-1.45);
-  \node[font=\scriptsize,text=mutedA] at (7.2,-1.95) {\code{vector<Token>}: la interfaz entre los dos labs};
 \end{tikzpicture}
 
-\vspace{2mm}
+\vspace{8mm}
 \begin{columns}[T]
-\column{0.47\textwidth}
-\begin{card}[blueA]{\faFont\ \ Lexer: ¿qué palabras hay?}
-Reconoce y clasifica cada lexema, guarda su línea y columna e informa los errores léxicos.
+\column{0.3\textwidth}
+\begin{card}[blueA]{\faFont\ \ Lab 4}
+Reconocer las palabras y símbolos de la sentencia.
 \end{card}
-\column{0.47\textwidth}
-\begin{card}[violetA]{\faSitemap\ \ Parser: ¿forman una consulta válida?}
-Comprueba el orden de los tokens contra la gramática usando una pila y la tabla $M[A,a]$.
+\column{0.3\textwidth}
+\begin{card}[violetA]{\faSitemap\ \ Lab 5}
+Comprobar que forman una consulta válida.
+\end{card}
+\column{0.3\textwidth}
+\begin{card}[greenA]{\faPlug\ \ Juntos}
+Un solo programa: \code{sql\_parser}.
 \end{card}
 \end{columns}
 \end{frame}
 
-\begin{frame}{Lo que pedían los laboratorios}
-\begin{columns}[T]
-\column{0.48\textwidth}
-\begin{card}[blueA]{\faFont\ \ Laboratorio 4 --- Analizador léxico}
-\begin{itemize}\setlength\itemsep{1.2mm}
-  \item Palabras reservadas, identificadores, literales, operadores y puntuación
-  \item Línea y columna de cada token
-  \item Errores léxicos sin detener el análisis
-  \item Salida lista para el analizador sintáctico
-\end{itemize}
-\vspace{1mm}\pill[blueA]{\faCheck\ 49 pruebas}\;\pill[blueA]{\code{sql\_lexer}}
+\begin{frame}{¿Dónde está el proyecto?}
+\centering
+\begin{tikzpicture}[>=Stealth]
+  \draw[lineA,line width=3pt] (0,0) -- (13,0);
+  \shade[left color=violetA,right color=cyanA] (0,-0.05) rectangle (9.75,0.05);
+  \foreach \x/\co/\ico/\tl/\dl/\st in {
+      0.6/greenA/\faDatabase/Fase 1/Almacenamiento y B+ Tree/Terminada,
+      4.0/blueA/\faFont/Fase 2 · Lab 4/Analizador léxico/Terminada,
+      7.4/violetA/\faSitemap/Fase 2 · Lab 5/Parser LL(1)/Terminada,
+      11.6/mutedA/\faPlay/Fase 3/Ejecutar la consulta/Siguiente} {
+    \node[circle,fill=\co,text=white,minimum size=9mm,font=\small] at (\x,0) {\ico};
+    \node[anchor=north,align=center,font=\footnotesize\bfseries,text=textA] at (\x,-0.7) {\tl};
+    \node[anchor=north,align=center,font=\scriptsize,text=mutedA] at (\x,-1.15) {\dl};
+    \node[anchor=south,font=\tiny\bfseries,text=\co,fill=\co!12,rounded corners=1.5mm,inner sep=1.2mm] at (\x,0.65) {\st};
+  }
+  \node[anchor=south,font=\scriptsize\bfseries,text=violetA] at (8.6,1.35) {\faMapMarker*\ estamos aquí};
+\end{tikzpicture}
+
+\vspace{8mm}
+\begin{card}[violetA]{\faInfoCircle\ \ En esta fase}
+Pasamos de \emph{guardar} datos (Fase 1) a \emph{entender} lo que el usuario pide. Todo lo nuevo
+vive en dos módulos independientes del motor de almacenamiento.
 \end{card}
-\column{0.48\textwidth}
-\begin{card}[violetA]{\faSitemap\ \ Laboratorio 5 --- Parser LL(1)}
-\begin{itemize}\setlength\itemsep{1.2mm}
-  \item Gramática sin recursión izquierda, factorizada y LL(1)
-  \item FIRST, FOLLOW y tabla de parseo $M[A,a]$ en C++
-  \item Motor \textbf{no recursivo} con pila explícita
-  \item Errores con línea, columna y tokens esperados
-  \item Traza de la pila paso a paso
-\end{itemize}
-\vspace{1mm}\pill[violetA]{\faCheck\ 37 pruebas}\;\pill[violetA]{\code{sql\_parser}}\;\pill[violetA]{\code{/parser\_ll1}}
-\end{card}
-\end{columns}
 \end{frame}
 
 % ================================================================ 2 LEXER
-\section{Lab 4 · Analizador léxico}
+\section{Analizador léxico}
 
-\begin{frame}{La idea: decidir por el primer carácter}
-\begin{columns}[c]
-\column{0.55\textwidth}
+\begin{frame}{Del texto a los tokens}
 \centering
-\begin{tikzpicture}[>=Stealth, font=\scriptsize, scale=0.9, transform shape]
-  \node[lexq] (c) at (0,0) {Peek()};
-  \node[lexb=blueA]  (w) at (3.4, 1.65) {ScanWord()};
-  \node[lexb=amberA] (n) at (3.4, 0.85) {ScanNumber()};
-  \node[lexb=greenA] (s) at (3.4, 0.05) {ScanString()};
-  \node[lexb=roseA]  (o) at (3.4,-0.75) {ScanOperator()};
-  \node[lexb=cyanA]  (p) at (3.4,-1.55) {ScanPunctuation()};
-  \foreach \tg/\l in {w/letra, n/dígito, s/{'}, o/{= < > !}, p/{, ; *}}
-     \draw[->,mutedA] (c.east) -- node[above,sloped,font=\tiny,text=mutedA,pos=0.55]{\l} (\tg.west);
-  \node[lexb=mutedA,minimum width=1.9cm] (sk) at (0,1.65) {SkipWhitespace};
-  \draw[->,mutedA] (sk) -- (c);
-  \node[draw=roseA,fill=roseA!8,rounded corners=1.5mm,font=\tiny,text=roseA!70!black,align=center]
-       (e) at (0,-1.65) {otro carácter\\$\Rightarrow$ error léxico};
-  \draw[->,roseA] (c) -- (e);
-\end{tikzpicture}
-\column{0.42\textwidth}
-\begin{card}[blueA]{\faRulerHorizontal\ \ Lexema más largo}
-\code{>=} es \textbf{un} token, no \code{>} y luego \code{=}.
-\end{card}
-\vspace{-1mm}
-\begin{card}[violetA]{\faBook\ \ Palabras reservadas}
-Se lee la palabra completa y se busca sin distinguir mayúsculas: \code{selection} es identificador.
-\end{card}
-\vspace{-1mm}
-\begin{card}[roseA]{\faBug\ \ Errores sin detenerse}
-Se registra con su posición y se sigue analizando.
-\end{card}
-\end{columns}
-\end{frame}
+{\ttfamily\large\color{textA} SELECT nombre FROM t WHERE edad >= 18;}
 
-\begin{frame}[fragile]{Estructuras del lexer}
+\vspace{2mm}
+\tikz\draw[->,line width=1.2pt,violetA,>=Stealth] (0,0) -- (0,-0.7);
+\vspace{2mm}
+
+\begin{tikzpicture}
+  \foreach \tx/\co/\ty [count=\i] in {SELECT/blueA/KEYWORD, nombre/cyanA/ID, FROM/blueA/KEYWORD,
+      t/cyanA/ID, WHERE/blueA/KEYWORD, edad/cyanA/ID, >=/amberA/OP, 18/roseA/INT, ;/greenA/PUNCT} {
+    \node[chip=\co] (k\i) at ({\i*1.42},0) {\tx};
+    \node[font=\tiny,text=\co!70!black] at ({\i*1.42},-0.48) {\ty};
+  }
+\end{tikzpicture}
+
+\vspace{6mm}
 \begin{columns}[T]
-\column{0.6\textwidth}
-\begin{lstlisting}
-enum class TokenType {
-  kKeywordSelect, kKeywordFrom, kKeywordWhere, ...,
-  kIdentifier, kIntegerLiteral, kStringLiteral, ...,
-  kEqual, kNotEqual, kLessEqual, ..., kSemicolon,
-  kEndOfInput,  // '$' del parser
-};
-struct Token {
-  TokenType type;
-  std::string lexeme;
-  std::size_t line, column;
-};
-struct LexResult {
-  std::vector<Token> tokens;  // fin: EOF
-  std::vector<LexicalError> errors;
-};
-\end{lstlisting}
-\column{0.40\textwidth}
-\begin{card}[cyanA]{\faLink\ \ La pieza clave}
-\code{LexResult::tokens} es exactamente lo que recibe el parser del Laboratorio~5.
+\column{0.3\textwidth}
+\begin{card}[blueA]{\faTags\ \ Clasifica}
+Palabras reservadas, identificadores, números, cadenas y operadores.
 \end{card}
-\begin{card}[violetA]{\faMapMarker*\ \ Posición en cada token}
-Como cada token ya trae \code{line} y \code{column}, los errores sintácticos señalan la posición
-sin trabajo extra.
+\column{0.3\textwidth}
+\begin{card}[cyanA]{\faMapMarker*\ \ Ubica}
+Cada token guarda su línea y su columna.
+\end{card}
+\column{0.3\textwidth}
+\begin{card}[roseA]{\faBug\ \ Avisa}
+Un carácter inválido se reporta y el análisis continúa.
 \end{card}
 \end{columns}
 \end{frame}
 
 \begin{frame}{El lexer en acción}
 \begin{columns}[c]
-\column{0.72\textwidth}
+\column{0.68\textwidth}
 \input{../terminales/slide_lexer}
-\column{0.25\textwidth}
+\column{0.28\textwidth}
 \footnotesize
 \textcolor{termkw!80!black}{\faSquare}\ palabras reservadas\\[1mm]
 \textcolor{termid!70!black}{\faSquare}\ identificadores\\[1mm]
 \textcolor{termop!70!black}{\faSquare}\ operadores\\[1mm]
-\textcolor{termnum}{\faSquare}\ literales numéricos\\[1mm]
+\textcolor{termnum}{\faSquare}\ números\\[1mm]
 \textcolor{termpunct!70!black}{\faSquare}\ puntuación\\[4mm]
-{\footnotesize\color{mutedA}Salida real de \code{./build/sql\_lexer}.}
+{\scriptsize\color{mutedA}Salida real del programa \code{sql\_lexer}.}
 \end{columns}
 \end{frame}
 
-% ================================================================ 3 GRAMATICA
-\section{Lab 5 · Gramática LL(1)}
+% ================================================================ 3 PARSER
+\section{Analizador sintáctico LL(1)}
 
-\begin{frame}{¿Qué significa LL(1)?}
+\begin{frame}{De los tokens a una consulta válida}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\begin{card}[violetA]{\faSitemap\ \ Una gramática propia}
+Definimos las reglas de nuestro subconjunto de SQL: \code{SELECT}, \code{FROM}, \code{WHERE}
+opcional con \code{AND}/\code{OR} y el \code{;} final.
+\end{card}
+\begin{card}[amberA]{\faTable\ \ Una tabla de decisiones}
+Con la pila y el token actual, la tabla dice qué regla usar, sin adivinar ni retroceder. No usa recursión.
+\end{card}
+\column{0.46\textwidth}
 \centering
 \begin{tikzpicture}
-  \node[letter=cyanA] (a) at (0,0) {{\fontsize{30}{30}\selectfont\bfseries\color{cyanA}L}\\[2mm]
-     \footnotesize\textbf{Left-to-right}\\\scriptsize lee los tokens de izquierda\\\scriptsize a derecha};
-  \node[letter=violetA] (b) at (4.6,0) {{\fontsize{30}{30}\selectfont\bfseries\color{violetA}L}\\[2mm]
-     \footnotesize\textbf{Leftmost derivation}\\\scriptsize expande primero el no terminal\\\scriptsize más a la izquierda};
-  \node[letter=amberA] (c) at (9.2,0) {{\fontsize{30}{30}\selectfont\bfseries\color{amberA}(1)}\\[2mm]
-     \footnotesize\textbf{1 token de lookahead}\\\scriptsize basta mirar un token para\\\scriptsize elegir la regla};
+  \foreach \l/\a [count=\i] in {L/{Lee de izquierda\\a derecha}, L/{Deriva por\\la izquierda}, (1)/{Mira 1 token\\adelante}} {
+    \node[draw=violetA,fill=violetA!8,rounded corners=3mm,minimum width=4.6cm,minimum height=1.2cm]
+      (b\i) at (0,{-\i*1.45}) {};
+    \node[font=\fontsize{22}{22}\selectfont\bfseries,text=violetA] at ([xshift=8mm]b\i.west) {\l};
+    \node[anchor=west,align=left,font=\scriptsize,text=textA] at ([xshift=17mm]b\i.west) {\a};
+  }
 \end{tikzpicture}
-
-\vspace{6mm}
-\begin{card}[greenA]{\faBolt\ \ Predictivo y no recursivo}
-Con el no terminal del tope de la pila y el token actual, la tabla $M[A,a]$ dice \textbf{exactamente}
-qué regla aplicar, sin probar ni retroceder. En vez de funciones recursivas usamos una
-\textbf{pila explícita}. Para que esto funcione, la gramática no puede tener recursión izquierda ni prefijos comunes.
-\end{card}
+\end{columns}
 \end{frame}
 
 \begin{frame}{Nuestra gramática}
-\begin{columns}[T]
-\column{0.6\textwidth}
+\begin{columns}[c]
+\column{0.58\textwidth}
+\begin{tcolorbox}[enhanced,colback=white,colframe=lineA,arc=3mm,boxrule=0.5pt,left=4mm,
+                  drop fuzzy shadow=black!15]
 \footnotesize
-\renewcommand{\arraystretch}{1.18}
-\begin{tabular}{@{}>{\color{mutedA}\scriptsize}r l@{}}
-1     & \NT{Query} $\to$ \Tm{SELECT} \NT{SelList} \Tm{FROM} \Tm{id} \NT{WhereOpt} \Tm{;}\\
-2, 3  & \NT{SelList} $\to$ \Tm{*} $\mid$ \Tm{id} \NT{ColRest}\\
-4, 5  & \NT{ColRest} $\to$ \Tm{,} \Tm{id} \NT{ColRest} $\mid$ \eps\\
-6, 7  & \NT{WhereOpt} $\to$ \Tm{WHERE} \NT{Cond} $\mid$ \eps\\
-8     & \NT{Cond} $\to$ \NT{AndExpr} \NT{CondRest}\\
-9, 10 & \NT{CondRest} $\to$ \Tm{OR} \NT{AndExpr} \NT{CondRest} $\mid$ \eps\\
-11    & \NT{AndExpr} $\to$ \NT{Comp} \NT{AndRest}\\
-12, 13& \NT{AndRest} $\to$ \Tm{AND} \NT{Comp} \NT{AndRest} $\mid$ \eps\\
-14    & \NT{Comp} $\to$ \NT{Operand} \NT{RelOp} \NT{Operand}\\
-15--18& \NT{Operand} $\to$ \Tm{id} $\mid$ \Tm{int} $\mid$ \Tm{dec} $\mid$ \Tm{str}\\
-19--24& \NT{RelOp} $\to$ \Tm{=} $\mid$ \Tm{<>} $\mid$ \Tm{<} $\mid$ \Tm{>} $\mid$ \Tm{<=} $\mid$ \Tm{>=}\\
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}l@{}}
+\NT{Query} $\to$ \Tm{SELECT} \NT{SelList} \Tm{FROM} \Tm{id} \NT{WhereOpt} \Tm{;}\\
+\NT{SelList} $\to$ \Tm{*} \;$\mid$\; \Tm{id} \{ \Tm{,} \Tm{id} \}\\
+\NT{WhereOpt} $\to$ \Tm{WHERE} \NT{Cond} \;$\mid$\; \eps\\
+\NT{Cond} $\to$ \NT{AndExpr} \{ \Tm{OR} \NT{AndExpr} \}\\
+\NT{AndExpr} $\to$ \NT{Comp} \{ \Tm{AND} \NT{Comp} \}\\
+\NT{Comp} $\to$ \NT{Operand} \NT{RelOp} \NT{Operand}\\
 \end{tabular}
-\column{0.36\textwidth}
-\begin{card}[violetA]{\faListOl\ \ 24 producciones, 11 no terminales}
-Los terminales son los mismos \code{TokenType} del lexer; \Tm{\$} es \code{EOF}.
+\end{tcolorbox}
+{\tiny\color{mutedA}Versión resumida. La completa tiene 24 reglas y 11 no terminales.}
+\column{0.38\textwidth}
+\begin{card}[greenA]{\faCheckCircle\ \ Lista para LL(1)}
+Sin recursión izquierda y factorizada: la tabla no tiene ningún conflicto.
 \end{card}
-\begin{card}[cyanA]{\faCheckDouble\ \ Cubre lo mínimo pedido}
-\code{*} o lista de columnas, \code{FROM}, \code{WHERE} opcional con los 6 relacionales,
-\code{AND}/\code{OR} y el \code{;} final.
-\end{card}
-\end{columns}
-\end{frame}
-
-\begin{frame}{Quitar la recursión izquierda}
-\centering
-\begin{tikzpicture}[>=Stealth]
-  \node[cbox=roseA] (antes) at (0,0) {%
-     {\color{roseA}\bfseries\faTimesCircle\ \ Forma natural (no sirve)}\\[2mm]
-     \NT{Cond} $\to$ \NT{Cond} \Tm{OR} \NT{AndExpr}\\
-     \hspace{11mm}$\mid$ \NT{AndExpr}\\[2mm]
-     {\scriptsize\color{mutedA}El parser expandiría \NT{Cond} para siempre}};
-  \node[cbox=greenA] (despues) at (7.9,0) {%
-     {\color{greenA!80!black}\bfseries\faCheckCircle\ \ Forma LL(1)}\\[2mm]
-     \NT{Cond} $\to$ \NT{AndExpr} \NT{CondRest}\\
-     \NT{CondRest} $\to$ \Tm{OR} \NT{AndExpr} \NT{CondRest} $\mid$ \eps\\[2mm]
-     {\scriptsize\color{mutedA}Recursiva por la derecha: siempre avanza}};
-  \draw[->,line width=1.6pt,violetA] (antes.east) -- node[above,font=\scriptsize\bfseries,text=violetA]{$A\to A\alpha\mid\beta$} node[below,font=\scriptsize\bfseries,text=violetA]{$A\to\beta A'$} (despues.west);
-\end{tikzpicture}
-
-\vspace{2mm}
-\begin{columns}[T]
-\column{0.31\textwidth}
-\begin{card}[violetA]{\faRedo\ \ Mismo patrón}
-Se aplicó a \NT{ColRest}, \NT{CondRest} y \NT{AndRest}.
-\end{card}
-\column{0.31\textwidth}
-\begin{card}[cyanA]{\faCodeBranch\ \ Factorizada}
-Ninguna alternativa comparte prefijo con otra.
-\end{card}
-\column{0.31\textwidth}
-\begin{card}[amberA]{\faLayerGroup\ \ Precedencia gratis}
-\NT{Cond} se arma con bloques \NT{AndExpr}: \code{AND} pesa más que \code{OR}.
-\end{card}
-\end{columns}
-\end{frame}
-
-\begin{frame}{FIRST, FOLLOW y la condición LL(1)}
-\begin{columns}[T]
-\column{0.53\textwidth}
-\scriptsize
-\renewcommand{\arraystretch}{1.2}
-\begin{tabular}{@{}lll@{}}
-\toprule
-\textbf{No terminal} & \textbf{FIRST} & \textbf{FOLLOW}\\
-\midrule
-\NT{Query}    & \Tm{SELECT}         & \Tm{\$}\\
-\NT{SelList}  & \Tm{*} \Tm{id}      & \Tm{FROM}\\
-\NT{ColRest}  & \Tm{,} \eps         & \Tm{FROM}\\
-\NT{WhereOpt} & \Tm{WHERE} \eps     & \Tm{;}\\
-\NT{Cond}     & $L$                 & \Tm{;}\\
-\NT{CondRest} & \Tm{OR} \eps        & \Tm{;}\\
-\NT{AndExpr}  & $L$                 & \Tm{OR} \Tm{;}\\
-\NT{AndRest}  & \Tm{AND} \eps       & \Tm{OR} \Tm{;}\\
-\NT{Comp}     & $L$                 & \Tm{AND} \Tm{OR} \Tm{;}\\
-\NT{Operand}  & $L$                 & $R$ \Tm{AND} \Tm{OR} \Tm{;}\\
-\NT{RelOp}    & $R$                 & $L$\\
-\bottomrule
-\end{tabular}
-
-\vspace{1mm}
-{\tiny\color{mutedA}$L=\{$\Tm{id}, \Tm{int}, \Tm{dec}, \Tm{str}$\}$ \quad $R=\{$\Tm{=}, \Tm{<>}, \Tm{<}, \Tm{>}, \Tm{<=}, \Tm{>=}$\}$}
-\column{0.43\textwidth}
-\begin{card}[greenA]{\faBalanceScale\ \ Sin cruces = LL(1)}
-\scriptsize
-\renewcommand{\arraystretch}{1.15}
-\begin{tabular}{@{}lll@{}}
-\NT{SelList}  & \Tm{*} & \Tm{id}\\
-\NT{ColRest}  & \Tm{,} & \Tm{FROM}\\
-\NT{WhereOpt} & \Tm{WHERE} & \Tm{;}\\
-\NT{CondRest} & \Tm{OR} & \Tm{;}\\
-\NT{AndRest}  & \Tm{AND} & \Tm{OR} \Tm{;}\\
-\end{tabular}
-
-\vspace{1mm}
-Los tokens que eligen cada alternativa nunca coinciden. Para la alternativa \eps\ se usa FOLLOW.
+\begin{card}[amberA]{\faLayerGroup\ \ AND antes que OR}
+La precedencia sale de la forma misma de las reglas.
 \end{card}
 \end{columns}
 \end{frame}
 
 \newcommand{\X}[1]{\cellcolor{violetA!22}\textbf{\color{violetA!80!black}#1}}
 \newcommand{\Y}[1]{\cellcolor{amberA!28}\textbf{\color{amberA!60!black}#1}}
-\begin{frame}{Tabla de parseo $M[A,a]$}
+\begin{frame}{La tabla de parseo}
 \centering
 \scriptsize
 \setlength{\tabcolsep}{5pt}
 \renewcommand{\arraystretch}{1.08}
 \begin{tabular}{l|*{11}{c}}
- & \Tm{SELECT} & \Tm{FROM} & \Tm{WHERE} & \Tm{AND} & \Tm{OR} & \Tm{*} & \Tm{,} & \Tm{;} & $L$ & $R$ & \Tm{\$}\\
+ & \Tm{SELECT} & \Tm{FROM} & \Tm{WHERE} & \Tm{AND} & \Tm{OR} & \Tm{*} & \Tm{,} & \Tm{;} & \Tm{id\,…} & \Tm{=\,…} & \Tm{\$}\\
 \hline
 \NT{Query}    & \X{1} &       &       &        &        &       &       &        &          &          & \\
 \NT{SelList}  &       &       &       &        &        & \X{2} &       &        & \X{3}    &          & \\
@@ -577,221 +351,120 @@ Los tokens que eligen cada alternativa nunca coinciden. Para la alternativa \eps
 \NT{RelOp}    &       &       &       &        &        &       &       &        &          & \X{19--24} & \\
 \end{tabular}
 
-\vspace{1.5mm}
-\pill[violetA]{regla normal}\;\pill[amberA]{regla \eps\ (por FOLLOW)}\;\pill[mutedA]{celda vacía = error sintáctico}
+\vspace{3mm}
+{\footnotesize Cada celda es una regla. En C++ es un arreglo de $11\times19$, así que cada decisión es inmediata.
+Las celdas vacías son errores.}
 \end{frame}
 
-% ================================================================ 4 IMPLEMENTACION
-\section{Lab 5 · Implementación del parser}
+\begin{frame}{Así trabaja la pila}
+\begin{columns}[c]
+\column{0.42\textwidth}
+\centering
+\begin{tikzpicture}
+  \draw[mutedA,line width=1pt] (-1.6,3.2) -- (-1.6,0) -- (1.6,0) -- (1.6,3.2);
+  \foreach \co/\tl [count=\i] in {mutedA/\$, amberA/;, violetA/<CondRest>, violetA/<AndRest>, violetA/<Comp>}
+    \node[slot=\co] (p\i) at (0,{\i*0.58-0.25}) {\tl};
+  \draw[<-,roseA,line width=1pt,>=Stealth] ([xshift=-1mm]p5.west) -- ++(-0.6,0) node[left,font=\scriptsize\bfseries,text=roseA]{tope};
+  \node[font=\footnotesize\bfseries,text=mutedA] at (0,-0.4) {\faLayerGroup\ PILA};
+  \node[font=\scriptsize,text=mutedA] at (0,4.0) {entrada:\;\code{\color{textA}edad >= 18 ;}};
+\end{tikzpicture}
+\column{0.54\textwidth}
+\begin{card}[amberA]{\faProjectDiagram\ \ Expandir}
+Si arriba hay una regla (violeta), se reemplaza por su lado derecho según la tabla.
+\end{card}
+\begin{card}[greenA]{\faCheck\ \ Emparejar}
+Si arriba hay un token y coincide con la entrada, se quitan los dos y se avanza.
+\end{card}
+\begin{card}[roseA]{\faTimes\ \ Error}
+Si no coinciden o la celda está vacía, se detiene y dice qué esperaba.
+\end{card}
+\end{columns}
+\end{frame}
 
-\begin{frame}{Organización de \code{parser\_ll1/}}
+\begin{frame}{El parser en acción}
+\input{../terminales/slide_traza}
+\centering
+{\footnotesize Cada línea es un paso: la \textcolor{violetA}{\textbf{pila}}, lo que queda de \textcolor{blueA}{\textbf{entrada}}
+y la \textcolor{amberA}{\textbf{regla}} aplicada.}
+\end{frame}
+
+\begin{frame}{Y cuando algo está mal}
+\input{../terminales/slide_errores}
+\centering
+{\footnotesize Siempre indica \textbf{línea}, \textbf{columna}, qué encontró y qué esperaba, y el programa nunca se cae.}
+\end{frame}
+
+% ================================================================ 4 RESULTADOS
+\section{Resultados}
+
+\begin{frame}{Cómo quedó organizado}
 \centering
 \begin{tikzpicture}[>=Stealth]
-  \node[ffile=cyanA] (g) at (0,1.3) {\textcolor{cyanA}{\faFileCode}\ \textbf{grammar.hpp}\\[0.5mm]
-     \code{NonTerminal}, \code{Symbol} y las 24 \code{Production}};
-  \node[ffile=violetA] (t) at (4.8,1.3) {\textcolor{violetA}{\faTable}\ \textbf{parse\_table.hpp}\\[0.5mm]
-     Tabla $M[A,a]$ como arreglo \code{[11][19]}};
-  \node[ffile=amberA] (p) at (9.6,1.3) {\textcolor{amberA}{\faCogs}\ \textbf{parser.hpp}\\[0.5mm]
-     Motor con pila, \code{SyntaxError} y \code{TraceStep}};
-  \node[ffile=blueA] (m) at (2.4,-0.9) {\textcolor{blueA}{\faTerminal}\ \textbf{sql\_parser\_main.cpp}\\[0.5mm]
-     Ejecutable: lexer $\to$ parser};
-  \node[ffile=greenA] (te) at (7.2,-0.9) {\textcolor{greenA}{\faVial}\ \textbf{parser\_test.cpp}\\[0.5mm]
-     37 pruebas GTest};
-  \draw[->,mutedA] (g) -- (t);
-  \draw[->,mutedA] (t) -- (p);
-  \draw[->,mutedA] (p.south) |- (m.east);
-  \draw[->,mutedA] (p.south) |- (te.east);
+  \node[ffile=blueA] (l) at (0,1.2) {\textcolor{blueA}{\faFont}\ \textbf{minidb\_lexer}\\[0.5mm] Lab 4: tokens y errores léxicos};
+  \node[ffile=violetA] (p) at (4.9,1.2) {\textcolor{violetA}{\faSitemap}\ \textbf{minidb\_parser}\\[0.5mm] Lab 5: gramática, tabla y pila};
+  \node[ffile=greenA] (e) at (9.8,1.2) {\textcolor{greenA}{\faTerminal}\ \textbf{sql\_parser}\\[0.5mm] El programa que los une};
+  \draw[->,line width=1pt,mutedA] (l) -- node[above,font=\tiny]{tokens} (p);
+  \draw[->,line width=1pt,mutedA] (p) -- (e);
+  \node[ffile=amberA] (t) at (2.45,-0.8) {\textcolor{amberA}{\faVial}\ \textbf{Pruebas}\\[0.5mm] GTest para cada módulo};
+  \node[ffile=cyanA] (d) at (7.35,-0.8) {\textcolor{cyanA}{\faBook}\ \textbf{Documentación}\\[0.5mm] Gramática, informe y demo};
 \end{tikzpicture}
 
-\vspace{3mm}
-\pill[cyanA]{\faBook\ docs/GRAMATICA.md}\;\pill[violetA]{\faBook\ docs/PARSER.md}\;
-\pill[amberA]{\faPlay\ scripts/demo\_parser.sh}\;\pill[greenA]{\faFilePdf\ Informe PDF}
-\end{frame}
-
-\begin{frame}[fragile]{Símbolos y tabla en C++}
-\begin{columns}[T]
-\column{0.49\textwidth}
-\begin{lstlisting}
-// En la pila conviven terminales y no terminales
-using Symbol = std::variant<TokenType, NonTerminal>;
-
-struct Production {     // A -> X1 X2 ... Xn
-  int id;
-  NonTerminal lhs;
-  std::vector<Symbol> rhs;   // vacío = ε
-};
-
-// regla 3:  <SelList> -> id <ColRest>
-{3, NT::kSelList, {T::kIdentifier, NT::kColRest}},
-\end{lstlisting}
-\column{0.49\textwidth}
-\begin{lstlisting}
-class ParseTable {
-  // fila = no terminal, columna = token
-  std::array<std::array<int, 19>, 11> cells_{};
-public:
-  int Get(NonTerminal A, TokenType a) const;
-  std::vector<TokenType> Expected(NonTerminal A) const;
-  std::size_t Conflicts() const;   // 0 => LL(1)
-};
-
-Set(NT::kSelList, T::kAsterisk,    2);
-Set(NT::kColRest, T::kKeywordFrom, 5); // ε
-\end{lstlisting}
-\end{columns}
-\vspace{1mm}
-\begin{columns}[T]
-\column{0.32\textwidth}\pill[cyanA]{\faRecycle\ terminales = \code{TokenType} del lexer}
-\column{0.32\textwidth}\pill[violetA]{\faBolt\ cada consulta es $O(1)$}
-\column{0.32\textwidth}\pill[greenA]{\faLock\ prueba: \code{Conflicts() == 0}}
-\end{columns}
-\end{frame}
-
-\begin{frame}[fragile]{El algoritmo de pila}
-\begin{columns}[c]
-\column{0.53\textwidth}
-\begin{lstlisting}
-stack = {$, <Query>};
-while (true) {
-  X = stack.back();  a = tokens[pos];
-  if (IsTerminal(X)) {
-    if (X != a)  return error(a, {X});
-    if (X == $)  return aceptar;
-    stack.pop_back(); ++pos;        // match
-  } else {
-    n = table.Get(X, a);
-    if (n == kError)
-      return error(a, table.Expected(X));
-    stack.pop_back();
-    apilar rhs(n) al revés;         // expandir
-  }
-}
-\end{lstlisting}
-\column{0.44\textwidth}
-\centering
-\begin{tikzpicture}[>=Stealth, font=\scriptsize, node distance=6mm,
-   d/.style={diamond,aspect=2,draw=violetA,fill=violetA!10,inner sep=0.6pt,align=center},
-   r/.style={draw=#1,fill=#1!12,rounded corners=1.5mm,align=center,minimum width=2cm,minimum height=0.55cm}]
-  \node[d] (q) {¿tope\\terminal?};
-  \node[d, below left=7mm and -2mm of q] (m) {¿$X=a$?};
-  \node[d, below right=7mm and -2mm of q] (c) {¿$M[X,a]$\\vacía?};
-  \node[r=greenA, below=6mm of m] (mt) {\textbf{match}\\o aceptar};
-  \node[r=amberA, below=6mm of c] (ex) {\textbf{expandir}\\regla $n$};
-  \node[r=roseA, below=16mm of q] (er) {\textbf{error}};
-  \draw[->] (q) -| node[above,pos=0.2]{sí} (m);
-  \draw[->] (q) -| node[above,pos=0.2]{no} (c);
-  \draw[->] (m) -- node[left]{sí} (mt);
-  \draw[->] (c) -- node[right]{no} (ex);
-  \draw[->,roseA] (m) -- node[below,pos=0.3]{no} (er);
-  \draw[->,roseA] (c) -- node[below,pos=0.3]{sí} (er);
-\end{tikzpicture}
-
-\vspace{2mm}
-{\footnotesize El lado derecho se apila \textbf{al revés} para que su primer símbolo quede en el tope.}
-\end{columns}
-\end{frame}
-
-\begin{frame}{La pila en movimiento}
-\vspace{-2mm}
-{\footnotesize\color{mutedA}Datos reales de \code{sql\_parser} para \;
- \code{\color{textA}SELECT nombre FROM t WHERE edad >= 18;}}
-\vspace{2mm}
-
-\centering
-\input{../terminales/pila_select}
-\end{frame}
-
-\begin{frame}[fragile]{Errores sintácticos}
-\begin{columns}[T]
-\column{0.42\textwidth}
-\begin{lstlisting}
-struct SyntaxError {
-  std::string message;
-  std::size_t line, column;
-  Token found;
-  std::vector<TokenType> expected;
-};
-\end{lstlisting}
-\column{0.54\textwidth}
-\begin{card}[roseA]{\faExclamationTriangle\ \ Dos formas de fallar}
-El terminal del tope no coincide con el token, o la celda $M[A,a]$ está vacía. Los esperados
-salen de la fila $M[A,\cdot]$ y \code{Parse()} nunca lanza excepciones.
+\vspace{4mm}
+\begin{card}[greenA]{\faPlug\ \ Integración limpia}
+El parser recibe la misma lista de tokens que entrega el lexer: no tuvimos que cambiar nada de la práctica anterior.
 \end{card}
-\end{columns}
-\vspace{-2mm}
-\input{../terminales/slide_errores}
 \end{frame}
 
-\begin{frame}[fragile]{Integración con el lexer}
+\begin{frame}{Pruebas}
 \begin{columns}[c]
-\column{0.55\textwidth}
-\begin{lstlisting}
-// sql_parser_main.cpp
-const LexResult lex = Lexer(input).Tokenize();   // Lab 4
-if (!lex.Ok()) {
-  imprimir errores léxicos;
-  return 1;                       // ni llega al parser
-}
-const ParseResult r = Parser(lex.tokens).Parse(); // Lab 5
-imprimir FormatTrace(r.trace);
-return r.Ok() ? 0 : 1;
-\end{lstlisting}
-\column{0.42\textwidth}
-\begin{card}[greenA]{\faPlug\ \ Sin tocar el lexer}
-El parser recibe el mismo \code{vector<Token>}: no hubo que modificar nada de la Práctica~4.
-\end{card}
-\begin{card}[blueA]{\faTerminal\ \ Código de salida}
-\code{0} aceptada \;·\; \code{1} error léxico o sintáctico \;·\; \code{2} uso incorrecto.
-\end{card}
-\end{columns}
-\end{frame}
-
-% ================================================================ 5 PRUEBAS
-\section{Pruebas y resultados}
-
-\begin{frame}{86 pruebas, todas en verde}
-\begin{columns}[c]
-\column{0.40\textwidth}
+\column{0.4\textwidth}
 \centering
 \begin{tikzpicture}[font=\scriptsize]
   \foreach \lbl/\n/\co [count=\i] in {Lexer/49/blueA, Gramática y tabla/5/cyanA,
        Consultas válidas/10/greenA, Errores/20/roseA, Traza/2/amberA} {
     \pgfmathsetmacro{\yy}{-\i*0.72}
     \node[anchor=east,text=textA] at (0,\yy) {\lbl};
-    \fill[lineA,rounded corners=1mm] (0.15,\yy-0.17) rectangle (4.25,\yy+0.17);
-    \fill[\co,rounded corners=1mm] (0.15,\yy-0.17) rectangle ({0.15+4.1*\n/49},\yy+0.17);
-    \node[anchor=west,font=\scriptsize\bfseries,text=\co!80!black] at ({0.25+4.1*\n/49},\yy) {\n};
+    \fill[lineA,rounded corners=1mm] (0.15,\yy-0.17) rectangle (3.6,\yy+0.17);
+    \fill[\co,rounded corners=1mm] (0.15,\yy-0.17) rectangle ({0.15+3.45*\n/49},\yy+0.17);
+    \node[anchor=west,font=\scriptsize\bfseries,text=\co!80!black] at ({0.25+3.45*\n/49},\yy) {\n};
   }
 \end{tikzpicture}
-
-\vspace{1mm}
-\begin{card}[roseA]{\faBug\ \ Lo que cubren los errores}
-Keywords fuera de orden, tabla o \code{;} omitidos, operador sin operando y coma sobrante.
-\end{card}
 \column{0.58\textwidth}
 \input{../terminales/slide_pruebas}
 \end{columns}
 \end{frame}
 
-% ================================================================ 6 CONCLUSIONES
-\section{Conclusiones}
+\begin{frame}{El avance en números}
+\centering
+\vspace{4mm}
+\stat{blueA}{\faCubes}{2}{módulos nuevos}\hspace{3mm}%
+\stat{violetA}{\faListOl}{24}{reglas de gramática}\hspace{3mm}%
+\stat{greenA}{\faVial}{86}{pruebas en verde}\hspace{3mm}%
+\stat{amberA}{\faBalanceScale}{0}{conflictos en la tabla}
 
-\begin{frame}{Conclusiones}
+\vspace{8mm}
+\begin{card}[violetA]{\faCheckDouble\ \ En resumen}
+Angel\_DB ya lee una sentencia \code{SELECT}, la divide en tokens, verifica que esté bien escrita y,
+si no lo está, dice dónde y por qué.
+\end{card}
+\end{frame}
+
+\begin{frame}{Lo que sigue}
 \begin{columns}[T]
 \column{0.48\textwidth}
-\begin{card}[cyanA]{\faLink\ \ Una sola cadena}
-El \code{vector<Token>} del lexer es la entrada del parser y los terminales son los mismos
-\code{TokenType}: la integración no exigió cambios.
-\end{card}
-\begin{card}[violetA]{\faSitemap\ \ La gramática manda}
-Quitar la recursión izquierda hizo posible el análisis predictivo y fijó la precedencia de \code{AND} sobre \code{OR}.
+\begin{card}[greenA]{\faCheckCircle\ \ Ya tenemos}
+\begin{itemize}
+  \item Almacenamiento e índice B+ Tree (Fase 1)
+  \item Lexer y parser LL(1) integrados (Fase 2)
+  \item Pruebas automáticas, informe y demo
+\end{itemize}
 \end{card}
 \column{0.48\textwidth}
-\begin{card}[amberA]{\faTable\ \ Tabla = decisiones $O(1)$}
-Cada paso es una consulta al arreglo, y de la misma tabla salen los tokens esperados de cada error.
-\end{card}
-\begin{card}[greenA]{\faForward\ \ Lo que sigue}
-Con la sentencia validada, el siguiente paso de Angel\_DB es construir el plan de ejecución sobre el almacenamiento de la Fase~1.
+\begin{card}[violetA]{\faForward\ \ Siguiente paso}
+\begin{itemize}
+  \item Convertir la consulta válida en un plan de ejecución
+  \item Ejecutarla sobre las tablas y el índice de la Fase 1
+\end{itemize}
 \end{card}
 \end{columns}
 \end{frame}

@@ -257,39 +257,9 @@ render("slide_pruebas", [("./build/parser_test --gtest_brief=1", [colorize_tests
                           [colorize_tests(l) for l in ct_tail if "tests passed" in l])], SLIDE)
 
 
-# Animacion de la pila: un \only<n> por paso con la pila, la entrada y la accion reales.
-def pila_animada(name, sql):
-    _, out = parser_block(sql)
-    steps = []
-    for line in out:
-        parts = line.split(" | ")
-        if len(parts) == 4 and parts[0].strip().isdigit():
-            steps.append([p.strip() for p in parts])
-    def kind(s):
-        if s.startswith("<") and len(s) > 2:
-            return "nt"
-        if s == "$":
-            return "fin"
-        if s in TERMINALS_KW:
-            return "kw"
-        if s in ("id", "int", "dec", "str"):
-            return "lit"
-        return "op"
+block, _ = parser_block("SELECT * FROM t;")
+render("slide_traza", [block], r"\fontsize{6.2}{7.8}")
 
-    def items(symbols):
-        return ",".join("%s/{%s}" % (kind(s), tex(s).replace("~", "")) for s in symbols)
-
-    lines = []
-    for n, (step, stack, inp, action) in enumerate(steps, start=1):
-        act = colorize_action(action)
-        lines.append(r"\only<%d>{\pilaPaso{%s}{%s}{%s}{%s}{%d}}"
-                     % (n, step, items(stack.split(" ")), items(inp.split(" ")), act, len(steps)))
-    with open(os.path.join(OUT, name + ".tex"), "w") as f:
-        f.write("\n".join(lines) + "\n")
-    print("terminales/%s.tex (%d pasos)" % (name, len(steps)))
-
-
-pila_animada("pila_select", "SELECT nombre FROM t WHERE edad >= 18;")
 
 render("comandos", [(c, []) for c in [
     "cmake -S . -B build && cmake --build build -j",
