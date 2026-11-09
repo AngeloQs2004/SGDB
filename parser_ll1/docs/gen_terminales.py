@@ -268,3 +268,70 @@ render("comandos", [(c, []) for c in [
     "./parser_ll1/scripts/demo_parser.sh",
     'ctest --test-dir build -R "Lexer|Parser|Grammar|ParseTable"',
 ]])
+
+
+# Informe de la Practica 5 -------------------------------------------------
+def tex_cell(text):
+    out = []
+    for c in text.replace("->", "\x00"):
+        if c == "\x00":
+            out.append(r"$\rightarrow$")
+            continue
+        if c == "ε":
+            out.append(r"$\varepsilon$")
+        else:
+            out.append(SPECIAL.get(c, c) if c != " " else " ")
+    return "".join(out).replace(r"\textless{}", "<").replace(r"\textgreater{}", ">")
+
+
+def tabla_traza(name, sql):
+    """Traza completa como longtable (Paso | Pila | Entrada | Accion)."""
+    _, out = parser_block(sql)
+    rows = []
+    for line in out:
+        parts = line.split(" | ")
+        if len(parts) == 4 and parts[0].strip().isdigit():
+            p = [x.strip() for x in parts]
+            action = tex_cell(p[3])
+            if p[3].startswith("match"):
+                action = r"\textcolor{ok}{" + action + "}"
+            elif p[3].startswith("aceptar"):
+                action = r"\textcolor{ok}{\textbf{" + action + "}}"
+            elif p[3].startswith("error"):
+                action = r"\textcolor{bad}{\textbf{" + action + "}}"
+            rows.append("%s & \\texttt{%s} & \\texttt{%s} & \\texttt{%s} \\\\" %
+                        (p[0], tex_cell(p[1]), tex_cell(p[2]), action))
+    head = (r"{\scriptsize" "\n" r"\setlength{\tabcolsep}{3pt}" "\n"
+            r"\begin{longtable}{@{}r>{\raggedright}p{4.9cm}>{\raggedright}p{4.1cm}>{\raggedright\arraybackslash}p{5.6cm}@{}}"
+            "\n" r"\toprule" "\n" r"\textbf{Paso} & \textbf{Pila (fondo $\rightarrow$ tope)} & \textbf{Entrada restante} & \textbf{Acción}\\"
+            "\n" r"\midrule" "\n" r"\endhead" "\n")
+    with open(os.path.join(OUT, name + ".tex"), "w") as f:
+        f.write(head + "\n".join(rows) + "\n" r"\bottomrule" "\n" r"\end{longtable}" "\n}\n")
+    print("terminales/%s.tex (%d pasos)" % (name, len(rows)))
+
+
+tabla_traza("tabla_traza_valida", "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;")
+tabla_traza("tabla_traza_compleja", "SELECT a, b FROM t WHERE a > 1 AND b = 'x' OR c <= 2.5;")
+tabla_traza("tabla_traza_error", "SELECT * WHERE edad > 18 FROM estudiantes;")
+
+render("inf_validas_simples", [parser_block(q, quiet=True)[0] for q in [
+    "SELECT * FROM estudiantes;",
+    "SELECT nombre FROM estudiantes;",
+    "SELECT * FROM estudiantes WHERE edad >= 18;"]])
+render("inf_validas_complejas", [parser_block(q, quiet=True)[0] for q in [
+    "SELECT nombre, edad, ciudad FROM estudiantes;",
+    "SELECT nombre, edad FROM estudiantes WHERE edad >= 18 AND ciudad = 'Arequipa';",
+    "SELECT * FROM notas WHERE nota > 15.5 OR nota < 5 AND curso <> 'EDA';"]])
+render("inf_err_orden", [parser_block(q, quiet=True)[0] for q in [
+    "FROM estudiantes SELECT nombre;",
+    "SELECT * WHERE edad > 18 FROM estudiantes;"]])
+render("inf_err_omision", [parser_block(q, quiet=True)[0] for q in [
+    "SELECT nombre FROM ;",
+    "SELECT nombre FROM estudiantes",
+    "SELECT FROM estudiantes;",
+    "SELECT nombre estudiantes;"]])
+render("inf_err_expresion", [parser_block(q, quiet=True)[0] for q in [
+    "SELECT * FROM t WHERE edad >= ;",
+    "SELECT * FROM t WHERE edad 18;",
+    "SELECT * FROM t WHERE edad > 18 AND;",
+    "SELECT nombre, FROM estudiantes;"]])

@@ -149,7 +149,7 @@ Errores con línea, columna, token y esperados & \code{SyntaxError} \\
 Traza paso a paso (pila, entrada, acción) & \code{TraceStep}, \code{FormatTrace()} \\
 Integración con el lexer sin modificarlo & \code{sql\_parser}: \code{Lexer} $\rightarrow$ \code{Parser} \\
 No colapsar ante entradas inválidas & \code{Parse()} nunca lanza excepciones \\
-Pruebas y carpeta \code{/parser\_ll1} & \code{parser\_ll1/tests/parser\_test.cpp} (37 pruebas) \\
+Pruebas y carpeta \code{/parser\_ll1} & \code{parser\_ll1/tests/parser\_test.cpp} (38 pruebas) \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -584,11 +584,11 @@ es \code{FROM}, pero llegó \code{WHERE}:
 \midrule
 \code{LexerTest}, \code{LexerScenarios}, \code{LexerEdgeCases} & 49 & Laboratorio 4: tokens, literales, errores léxicos\\
 \code{GrammarTest}, \code{ParseTableTest} & 5 & 24 reglas, tabla sin conflictos, celdas y esperados\\
-\code{ParserValidTest} & 10 & Consultas simples y complejas, precedencia de \code{AND}\\
+\code{ParserValidTest} & 11 & Consultas simples y complejas, precedencia de \code{AND}, cobertura de las 24 reglas\\
 \code{ParserErrorTest} & 20 & Keywords fuera de orden, tokens omitidos, expresiones mal formadas, posición\\
 \code{ParserTraceTest} & 2 & Contenido y formato de la traza\\
 \midrule
-\textbf{Total} & \textbf{86} & \code{ctest}: 100\,\% aprobadas\\
+\textbf{Total} & \textbf{87} & \code{ctest}: 100\,\% aprobadas\\
 \bottomrule
 \end{tabularx}
 \end{center}
