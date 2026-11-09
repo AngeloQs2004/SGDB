@@ -19,6 +19,7 @@
 \usepackage[most]{tcolorbox}
 \usepackage[scaled=0.88]{FiraMono}
 \usepackage{upquote}
+\usepackage{pdflscape}
 \input{../terminal_estilo.tex}
 
 \definecolor{codebg}{RGB}{245,245,247}
@@ -752,12 +753,13 @@ Proyecciones múltiples, \code{WHERE} con expresiones compuestas, mezcla de \cod
 
 \subsection{Simulación paso a paso de la pila}
 
-\paragraph{Consulta válida.} Traza completa generada por \code{sql\_parser} para
-\code{SELECT nombre, edad FROM estudiantes WHERE edad >= 18;}
+\paragraph{Consulta válida.} La traza completa de
+\code{SELECT nombre, edad FROM estudiantes WHERE edad >= 18;}, tal como la imprime
+\code{sql\_parser}, está en la página siguiente (en horizontal, para que cada paso entre en
+una línea). Sus columnas son el número de paso, la pila (fondo a la izquierda, tope a la
+derecha), la entrada restante y la acción.
 
-\input{../terminales/tabla_traza_valida}
-
-Lectura de la traza:
+Lectura de la traza (página siguiente):
 \begin{itemize}
   \item Pasos 1--4: se expande \NT{Query} (regla 1), se empareja \Tm{SELECT} y \NT{SelList} elige
         la regla 3 porque el \emph{lookahead} es \Tm{id}.
@@ -772,7 +774,14 @@ Lectura de la traza:
 \paragraph{Consulta inválida.} \code{SELECT * WHERE edad > 18 FROM estudiantes;}. En el paso~5
 el tope es el terminal \Tm{FROM}, pero llega \Tm{WHERE}:
 
-\input{../terminales/tabla_traza_error}
+\input{../terminales/term_traza_error}
+
+\begin{landscape}
+\subsubsection*{Traza completa: \code{SELECT nombre, edad FROM estudiantes WHERE edad >= 18;}}
+\input{../terminales/term_traza_valida}
+\end{landscape}
+
+
 
 \subsection{Detección de errores sintácticos}
 
@@ -796,16 +805,11 @@ línea, columna, el token encontrado y los terminales esperados en ese estado.
 
 \subsection{Estructura de \code{/parser\_ll1}}
 
-\begin{lstlisting}[style=plano]
-parser_ll1/
-|-- include/minidb/parser/   grammar.hpp  parse_table.hpp  parser.hpp
-|-- src/                     grammar.cpp  parse_table.cpp  parser.cpp  sql_parser_main.cpp
-|-- tests/                   parser_test.cpp
-|-- scripts/                 demo_parser.sh
-|-- resultados/              demo_parser.txt  parser_test.txt
-|-- docs/                    GRAMATICA.md  PARSER.md  gen_terminales.py  informe/  presentacion/
-|-- Informe_Lab5_Analizador_Sintactico.pdf
-\end{lstlisting}
+Todo el código de la práctica está en la carpeta \code{/parser\_ll1}. Los encabezados van en
+\code{include/}, las implementaciones en \code{src/}, las pruebas en \code{tests/} y la
+documentación (gramática, informe y presentación) en \code{docs/}:
+
+\input{../terminales/term_arbol}
 
 \subsection{Compilación y ejecución}
 
@@ -899,6 +903,8 @@ Para \code{SELECT a, b FROM t WHERE a > 1 AND b = 'x' OR c <= 2.5;} se ve cómo 
 resuelve dentro de un \NT{AndExpr} (regla 12) antes de que \NT{CondRest} procese el \code{OR}
 (regla 9).
 
-\input{../terminales/tabla_traza_compleja}
+\begin{landscape}
+\input{../terminales/term_traza_compleja}
+\end{landscape}
 
 \end{document}

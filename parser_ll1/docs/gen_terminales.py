@@ -213,7 +213,7 @@ def parser_block(sql, quiet=False):
     return (shown, [colorize_parser(l) for l in out]), out
 
 
-SMALL = r"\fontsize{5.4}{6.9}"
+SMALL = r"\fontsize{5.2}{6.7}"
 MEDIUM = r"\fontsize{7}{9}"
 
 # Informe ------------------------------------------------------------------
@@ -321,7 +321,7 @@ render("inf_validas_simples", [parser_block(q, quiet=True)[0] for q in [
 render("inf_validas_complejas", [parser_block(q, quiet=True)[0] for q in [
     "SELECT nombre, edad, ciudad FROM estudiantes;",
     "SELECT nombre, edad FROM estudiantes WHERE edad >= 18 AND ciudad = 'Arequipa';",
-    "SELECT * FROM notas WHERE nota > 15.5 OR nota < 5 AND curso <> 'EDA';"]])
+    "SELECT * FROM notas WHERE nota > 15.5 OR nota < 5 AND curso <> 'EDA';"]], r"\fontsize{6.6}{8.4}")
 render("inf_err_orden", [parser_block(q, quiet=True)[0] for q in [
     "FROM estudiantes SELECT nombre;",
     "SELECT * WHERE edad > 18 FROM estudiantes;"]])
@@ -335,3 +335,31 @@ render("inf_err_expresion", [parser_block(q, quiet=True)[0] for q in [
     "SELECT * FROM t WHERE edad 18;",
     "SELECT * FROM t WHERE edad > 18 AND;",
     "SELECT nombre, FROM estudiantes;"]])
+
+# Trazas completas como terminal (informe, paginas horizontales para las largas)
+block, _ = parser_block("SELECT nombre, edad FROM estudiantes WHERE edad >= 18;")
+render("term_traza_valida", [block], r"\fontsize{6.3}{8}")
+block, _ = parser_block("SELECT a, b FROM t WHERE a > 1 AND b = 'x' OR c <= 2.5;")
+render("term_traza_compleja", [block], r"\fontsize{5.4}{6.8}")
+block, _ = parser_block("SELECT * WHERE edad > 18 FROM estudiantes;")
+render("term_traza_error", [block], r"\fontsize{5.3}{6.8}")
+
+
+def colorize_find(line):
+    if os.path.isdir(line):
+        return color("termblue", tex(line), True)
+    if line.endswith(".pdf"):
+        return color("termerr", tex(line))
+    if line.endswith((".cpp", ".hpp")):
+        return color("termgreen", tex(line))
+    if line.endswith(".sh"):
+        return color("termwarn", tex(line), True)
+    return color("termfg", tex(line))
+
+
+fo, _ = run(["find", "parser_ll1", "-not", "-path", "*/terminales/*", "-not", "-path", "*/informe/*",
+             "-not", "-path", "*/presentacion/*"])
+render("term_arbol", [("find parser_ll1 -not -path '*/terminales/*' -not -path '*/informe/*' "
+                       "-not -path '*/presentacion/*' | sort",
+                       [colorize_find(l) for l in sorted(fo)])],
+       r"\fontsize{6.6}{8.2}")
