@@ -1,0 +1,29 @@
+% Estilo de terminal compartido por el informe y las diapositivas.
+% Requiere: xcolor, tikz, tcolorbox (most) y una fuente monoespaciada (FiraMono).
+\definecolor{termbg}{HTML}{1E1E2E}
+\definecolor{termbar}{HTML}{313244}
+\definecolor{termfg}{HTML}{CDD6F4}
+\definecolor{termdim}{HTML}{7F849C}
+\definecolor{termgreen}{HTML}{A6E3A1}
+\definecolor{termblue}{HTML}{89B4FA}
+\definecolor{termkw}{HTML}{CBA6F7}
+\definecolor{termid}{HTML}{89DCEB}
+\definecolor{termnum}{HTML}{FAB387}
+\definecolor{termstr}{HTML}{A6E3A1}
+\definecolor{termop}{HTML}{F9E2AF}
+\definecolor{termpunct}{HTML}{94E2D5}
+\definecolor{termerr}{HTML}{F38BA8}
+\definecolor{termwarn}{HTML}{F9E2AF}
+
+\newcommand{\termdots}{\tikz[baseline=-0.55ex]{%
+  \fill[termerr](0,0)circle(0.075);\fill[termwarn](0.23,0)circle(0.075);\fill[termgreen](0.46,0)circle(0.075);}}
+\newcommand{\termln}[1]{\noindent\mbox{#1}\par}
+\newcommand{\termgap}{\vspace{3pt}}
+
+% \begin{terminal}[tamano de letra] ... \end{terminal}
+\newtcolorbox{terminal}[1][\fontsize{7.5}{9.6}]{enhanced, colback=termbg, colframe=termbar,
+  boxrule=0.8pt, arc=5pt, colbacktitle=termbar, coltitle=termdim,
+  fonttitle=\ttfamily\scriptsize, title={\termdots\hspace{7pt}angel\_db --- bash},
+  left=9pt, right=9pt, top=7pt, bottom=7pt, toptitle=2.5pt, bottomtitle=2.5pt,
+  before skip=9pt, after skip=11pt, drop shadow=black!25,
+  before upper={\ttfamily#1\selectfont\color{termfg}\setlength{\parindent}{0pt}\setlength{\parskip}{0pt}}}

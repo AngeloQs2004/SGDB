@@ -79,6 +79,25 @@ target_link_libraries(minidb_parser PUBLIC minidb_lexer minidb_warnings minidb_s
 add_executable(sql_parser parser_ll1/src/sql_parser_main.cpp)
 target_link_libraries(sql_parser PRIVATE minidb_parser)
 
+# Analizador semantico, tabla de simbolos y AST (Practica 6). Vive en
+# semantic_analyzer/ y se apoya en el lexer y el parser LL(1) sin modificarlos.
+add_library(minidb_semantic
+    semantic_analyzer/src/text_util.cpp
+    semantic_analyzer/src/data_type.cpp
+    semantic_analyzer/src/catalog_manager.cpp
+    semantic_analyzer/src/ast.cpp
+    semantic_analyzer/src/ast_builder.cpp
+    semantic_analyzer/src/ast_printer.cpp
+    semantic_analyzer/src/semantic_analyzer.cpp
+    semantic_analyzer/src/pipeline.cpp)
+
+target_include_directories(minidb_semantic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/semantic_analyzer/include)
+target_link_libraries(minidb_semantic PUBLIC minidb_parser minidb_warnings minidb_sanitizers)
+
+# Programa de linea de comandos: sql_semantic [-c catalogo.csv] [archivo | -e "sentencia"]
+add_executable(sql_semantic semantic_analyzer/src/sql_semantic_main.cpp)
+target_link_libraries(sql_semantic PRIVATE minidb_semantic)
+
 # TODO: habilitar cuando se suban los fuentes que faltan (src/database, parser,
 # execution, vector, index/hash_index y src/btree_demo.cpp); hoy solo existe
 # src/main.cpp, que depende de minidb/database/database.hpp.
@@ -111,6 +130,12 @@ if(MINIDB_BUILD_TESTS)
     add_executable(parser_test parser_ll1/tests/parser_test.cpp)
     target_link_libraries(parser_test PRIVATE minidb_parser GTest::gtest_main)
     gtest_discover_tests(parser_test DISCOVERY_MODE PRE_TEST)
+
+    add_executable(semantic_test semantic_analyzer/tests/semantic_test.cpp)
+    target_link_libraries(semantic_test PRIVATE minidb_semantic GTest::gtest_main)
+    target_compile_definitions(semantic_test PRIVATE
+        MINIDB_CATALOG_CSV="${CMAKE_CURRENT_SOURCE_DIR}/semantic_analyzer/catalog/esquema.csv")
+    gtest_discover_tests(semantic_test DISCOVERY_MODE PRE_TEST)
 
     foreach(test_source IN LISTS MINIDB_TEST_SOURCES)
         get_filename_component(test_name ${test_source} NAME_WE)

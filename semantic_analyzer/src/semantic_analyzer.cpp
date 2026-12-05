@@ -1,0 +1,266 @@
+#include "minidb/semantic/semantic_analyzer.hpp"
+
+#include <cstdint>
+#include <limits>
+#include <unordered_map>
+
+#include "minidb/semantic/text_util.hpp"
+
+namespace minidb::semantic {
+
+std::string_view Code(SemanticErrorKind kind) {
+    switch (kind) {
+        case SemanticErrorKind::kUnknownTable:      return "SEM-01";
+        case SemanticErrorKind::kUnknownColumn:     return "SEM-02";
+        case SemanticErrorKind::kDuplicateColumn:   return "SEM-03";
+        case SemanticErrorKind::kTypeMismatch:      return "SEM-04";
+        case SemanticErrorKind::kInvalidOperator:   return "SEM-05";
+        case SemanticErrorKind::kNonBooleanOperand: return "SEM-06";
+        case SemanticErrorKind::kInvalidLiteral:    return "SEM-07";
+        case SemanticErrorKind::kNonBooleanWhere:   return "SEM-08";
+    }
+    return "SEM-??";
+}
+
+std::string_view Title(SemanticErrorKind kind) {
+    switch (kind) {
+        case SemanticErrorKind::kUnknownTable:      return "tabla inexistente";
+        case SemanticErrorKind::kUnknownColumn:     return "columna inexistente";
+        case SemanticErrorKind::kDuplicateColumn:   return "columna duplicada";
+        case SemanticErrorKind::kTypeMismatch:      return "tipos incompatibles";
+        case SemanticErrorKind::kInvalidOperator:   return "operador no aplicable al tipo";
+        case SemanticErrorKind::kNonBooleanOperand: return "operando no booleano";
+        case SemanticErrorKind::kInvalidLiteral:    return "literal invalido";
+        case SemanticErrorKind::kNonBooleanWhere:   return "condicion no booleana";
+    }
+    return "error semantico";
+}
+
+std::string SemanticDiagnostic::Format() const {
+    return "[" + std::to_string(pos.line) + ":" + std::to_string(pos.column) + "] " +
+           (severity == Severity::kError ? "error " : "advertencia ") + std::string(Code(kind)) +
+           " " + std::string(Title(kind)) + ": " + message;
+}
+
+bool SemanticResult::Has(SemanticErrorKind kind) const {
+    for (const SemanticDiagnostic& d : errors) {
+        if (d.kind == kind) {
+            return true;
+        }
+    }
+    return false;
+}
+
+SemanticAnalyzer::SemanticAnalyzer(const CatalogManager& catalog, DuplicatePolicy policy)
+    : catalog_(catalog), policy_(policy) {}
+
+SemanticResult SemanticAnalyzer::Analyze(SelectStmtNode& stmt) {
+    result_ = SemanticResult{};
+    scope_ = nullptr;
+    scope_failed_ = false;
+    stmt.Accept(*this);
+    return std::move(result_);
+}
+
+void SemanticAnalyzer::Report(SemanticErrorKind kind, std::string identifier,
+                              std::string message, SourcePos pos, Severity severity) {
+    SemanticDiagnostic d{severity, kind, std::move(identifier), std::move(message), pos};
+    (severity == Severity::kError ? result_.errors : result_.warnings).push_back(std::move(d));
+}
+
+// Orden de resolucion: FROM (define el alcance) -> SELECT -> WHERE.
+void SemanticAnalyzer::Visit(SelectStmtNode& node) {
+    node.From()->Accept(*this);
+
+    if (node.SelectAll()) {
+        ExpandStar(node);
+    } else {
+        for (auto& item : node.Projections()) {
+            item->Accept(*this);
+        }
+        CheckDuplicates(node);
+    }
+
+    if (ExprNode* where = node.Where()) {
+        where->Accept(*this);
+        const DataType t = where->Type();
+        if (t != DataType::kBoolean && t != DataType::kError) {
+            Report(SemanticErrorKind::kNonBooleanWhere, ToSql(*where),
+                   "la condicion \"" + ToSql(*where) + "\" es de tipo " +
+                       std::string(ToString(t)) + ", se requiere BOOLEAN",
+                   where->Pos());
+        }
+    }
+}
+
+// Regla 1: la tabla del FROM debe existir.
+void SemanticAnalyzer::Visit(TableRefNode& node) {
+    scope_ = catalog_.FindTable(node.Name());
+    if (scope_ != nullptr) {
+        node.Resolve(scope_);
+        return;
+    }
+    scope_failed_ = true;
+    std::string message = "la tabla '" + node.Name() + "' no esta registrada en el catalogo";
+    const std::string hint = catalog_.SuggestTable(node.Name());
+    if (!hint.empty()) {
+        message += " (¿quiso decir '" + hint + "'?)";
+    }
+    Report(SemanticErrorKind::kUnknownTable, node.Name(), std::move(message), node.Pos());
+}
+
+// Regla 3: SELECT * se reemplaza por las columnas de la tabla en orden ordinal.
+void SemanticAnalyzer::ExpandStar(SelectStmtNode& stmt) {
+    if (scope_ == nullptr) {
+        // Sin tabla no hay columnas que expandir; el * queda marcado con error.
+        for (auto& item : stmt.Projections()) {
+            item->SetType(DataType::kError);
+        }
+        return;
+    }
+    const SourcePos star_pos = stmt.Projections().front()->Pos();
+    std::vector<std::unique_ptr<ExprNode>> expanded;
+    expanded.reserve(scope_->columns.size());
+    for (const ColumnInfo& column : scope_->columns) {
+        auto node = std::make_unique<ColumnNode>(column.name, star_pos);
+        node->Resolve(&column);
+        node->MarkFromStar();
+        expanded.push_back(std::move(node));
+    }
+    stmt.Projections() = std::move(expanded);
+}
+
+void SemanticAnalyzer::Visit(StarNode& node) { node.SetType(DataType::kError); }
+
+// Regla 2: todo identificador debe pertenecer a la tabla del FROM.
+void SemanticAnalyzer::Visit(ColumnNode& node) {
+    if (node.Resolved() != nullptr) {
+        return;
+    }
+    if (scope_ == nullptr) {
+        node.SetType(DataType::kError);  // ya se reporto SEM-01; sin cascada
+        return;
+    }
+    const ColumnInfo* column = scope_->FindColumn(node.Name());
+    if (column != nullptr) {
+        node.Resolve(column);
+        return;
+    }
+    node.SetType(DataType::kError);
+    std::string message = "la columna '" + node.Name() + "' no pertenece a la tabla '" +
+                          scope_->name + "'";
+    const std::string hint = CatalogManager::SuggestColumn(*scope_, node.Name());
+    if (!hint.empty()) {
+        message += " (¿quiso decir '" + hint + "'?)";
+    }
+    Report(SemanticErrorKind::kUnknownColumn, node.Name(), std::move(message), node.Pos());
+}
+
+// Regla 4: columnas proyectadas mas de una vez (comparacion por columna resuelta).
+void SemanticAnalyzer::CheckDuplicates(const SelectStmtNode& stmt) {
+    std::unordered_map<std::size_t, const ColumnNode*> seen;  // ordinal -> primera aparicion
+    for (const auto& item : stmt.Projections()) {
+        const auto* col = dynamic_cast<const ColumnNode*>(item.get());
+        if (col == nullptr || col->Resolved() == nullptr) {
+            continue;
+        }
+        const auto [it, inserted] = seen.emplace(col->Resolved()->ordinal, col);
+        if (inserted) {
+            continue;
+        }
+        const SourcePos first = it->second->Pos();
+        Report(SemanticErrorKind::kDuplicateColumn, col->Name(),
+               "la columna '" + col->Resolved()->name + "' ya fue proyectada en " +
+                   std::to_string(first.line) + ":" + std::to_string(first.column),
+               col->Pos(),
+               policy_ == DuplicatePolicy::kReject ? Severity::kError : Severity::kWarning);
+    }
+}
+
+void SemanticAnalyzer::Visit(LiteralNode& node) {
+    // INT del catalogo es de 32 bits: un literal entero mayor no es representable.
+    if (node.Type() == DataType::kInt) {
+        const auto value = std::get<std::int64_t>(node.Value());
+        if (value > std::numeric_limits<std::int32_t>::max()) {
+            node.SetType(DataType::kError);
+            Report(SemanticErrorKind::kInvalidLiteral, node.Lexeme(),
+                   "el literal entero " + node.Lexeme() + " excede el rango de INT (32 bits)",
+                   node.Pos());
+        }
+    }
+}
+
+void SemanticAnalyzer::Visit(CastNode& node) { node.Operand().Accept(*this); }
+
+void SemanticAnalyzer::Visit(BinaryExprNode& node) {
+    node.Left().Accept(*this);
+    node.Right().Accept(*this);
+    if (IsLogical(node.Op())) {
+        CheckLogical(node);
+    } else {
+        CheckComparison(node);
+    }
+}
+
+// Regla 5a: comparaciones relacionales.
+//   numerico  op numerico   -> valido; si mezcla INT y FLOAT, el INT se promueve
+//   VARCHAR   op VARCHAR    -> valido (orden lexicografico)
+//   BOOLEAN   =|<> BOOLEAN  -> valido; <, >, <=, >= no estan definidos
+//   otra combinacion        -> SEM-04
+// El resultado es BOOLEAN aunque haya error, para no propagar errores a AND/OR.
+void SemanticAnalyzer::CheckComparison(BinaryExprNode& node) {
+    node.SetType(DataType::kBoolean);
+    const DataType lt = node.Left().Type();
+    const DataType rt = node.Right().Type();
+    if (lt == DataType::kError || rt == DataType::kError) {
+        return;
+    }
+
+    if (IsNumeric(lt) && IsNumeric(rt)) {
+        if (lt == DataType::kInt && rt == DataType::kFloat) {
+            node.LeftSlot() = std::make_unique<CastNode>(std::move(node.LeftSlot()),
+                                                         DataType::kFloat);
+        } else if (lt == DataType::kFloat && rt == DataType::kInt) {
+            node.RightSlot() = std::make_unique<CastNode>(std::move(node.RightSlot()),
+                                                          DataType::kFloat);
+        }
+        return;
+    }
+    if (lt == rt && lt == DataType::kVarchar) {
+        return;
+    }
+    if (lt == rt && lt == DataType::kBoolean) {
+        if (node.Op() != BinaryOp::kEqual && node.Op() != BinaryOp::kNotEqual) {
+            Report(SemanticErrorKind::kInvalidOperator, ToSql(node),
+                   "el operador '" + std::string(ToString(node.Op())) +
+                       "' no esta definido para BOOLEAN en \"" + ToSql(node) +
+                       "\" (solo = y <>)",
+                   node.Pos());
+        }
+        return;
+    }
+    Report(SemanticErrorKind::kTypeMismatch, ToSql(node),
+           "no se puede comparar " + std::string(ToString(lt)) + " con " +
+               std::string(ToString(rt)) + " en \"" + ToSql(node) + "\"",
+           node.Pos());
+}
+
+// Regla 5b: AND y OR exigen operandos BOOLEAN.
+void SemanticAnalyzer::CheckLogical(BinaryExprNode& node) {
+    node.SetType(DataType::kBoolean);
+    const auto check = [&](const ExprNode& operand, const char* side) {
+        const DataType t = operand.Type();
+        if (t == DataType::kBoolean || t == DataType::kError) {
+            return;
+        }
+        Report(SemanticErrorKind::kNonBooleanOperand, ToSql(operand),
+               std::string("el operando ") + side + " de " + std::string(ToString(node.Op())) +
+                   " (\"" + ToSql(operand) + "\") es " + std::string(ToString(t)) +
+                   ", se requiere BOOLEAN",
+               operand.Pos());
+    };
+    check(node.Left(), "izquierdo");
+    check(node.Right(), "derecho");
+}
+
+}  // namespace minidb::semantic

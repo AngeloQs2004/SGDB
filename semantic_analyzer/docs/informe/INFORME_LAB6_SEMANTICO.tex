@@ -1,0 +1,1197 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+% Mismos paquetes que el informe de la Practica 5; si falta alguno se usa una alternativa.
+\IfFileExists{spanish.ldf}
+  {\usepackage[spanish,es-tabla,es-noshorthands]{babel}}
+  {\usepackage[english]{babel}}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{booktabs,array,tabularx,longtable,multirow,colortbl}
+\usepackage[table]{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,shapes.multipart,fit,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[most]{tcolorbox}
+\IfFileExists{FiraMono.sty}{\usepackage[scaled=0.88]{FiraMono}}{}
+\usepackage{upquote}
+\usepackage{pmboxdraw}   % caracteres de arbol (│ ├ └ ─) en las capturas del AST
+\pmboxdrawsetup{Block/width=0.53em}
+\input{../terminal_estilo.tex}
+
+\definecolor{codebg}{RGB}{245,245,247}
+\definecolor{codeframe}{RGB}{200,200,210}
+\definecolor{ok}{RGB}{20,120,50}
+\definecolor{bad}{RGB}{185,28,28}
+\definecolor{ntc}{HTML}{6D28D9}
+\definecolor{tc}{HTML}{1D4ED8}
+\definecolor{nodefill}{HTML}{EEF2FF}
+\definecolor{nodeline}{HTML}{4F46E5}
+\definecolor{exprfill}{HTML}{F0FDF4}
+\definecolor{exprline}{HTML}{15803D}
+\definecolor{catfill}{HTML}{FFF7ED}
+\definecolor{catline}{HTML}{C2410C}
+
+\lstset{
+  language=C++, basicstyle=\ttfamily\footnotesize, backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{codeframe}, breaklines=true, columns=fullflexible,
+  keepspaces=true, showstringspaces=false, xleftmargin=4pt, xrightmargin=4pt,
+  numbers=left, numberstyle=\tiny\color{gray}, numbersep=6pt,
+  keywordstyle=\color[HTML]{1D4ED8}\bfseries, commentstyle=\color[HTML]{15803D}\itshape,
+  stringstyle=\color[HTML]{B45309},
+  morekeywords={override,final,nullptr,constexpr,noexcept},
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+           {¿}{{?`}}1 {ε}{{$\varepsilon$}}1 {→}{{$\rightarrow$}}1
+}
+\lstdefinestyle{plano}{language={},numbers=none}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\NT}[1]{\textcolor{ntc}{\ensuremath{\langle\mathit{#1}\rangle}}}
+\newcommand{\Tm}[1]{\textcolor{tc}{\texttt{#1}}}
+\newcommand{\eps}{\ensuremath{\varepsilon}}
+\newcommand{\her}{\ensuremath{.\mathit{her}}}
+\newcommand{\sint}{\ensuremath{.\mathit{sin}}}
+\newcommand{\nodo}{\ensuremath{.\mathit{nodo}}}
+
+\pagestyle{fancy}
+\setlength{\headheight}{14pt}
+\fancyhf{}
+\lhead{Angel\_DB --- Laboratorio 6}
+\rhead{Analizador semántico, tabla de símbolos y AST}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\section}{\Large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{2.5em}
+\newcommand{\ruta}[1]{\nolinkurl{#1}}
+
+\begin{document}
+% Nombres en español aunque no este instalado babel-spanish.
+\renewcommand{\contentsname}{Índice}
+\renewcommand{\tablename}{Tabla}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\lstlistingname}{Código}
+
+% ------------------------------------------------------------------ carátula
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+\vspace*{0.3cm}
+\hrule\vspace{0.35cm}
+{\large \textbf{UNIVERSIDAD NACIONAL DE SAN AGUSTÍN DE AREQUIPA}}\\[0.25cm]
+{\normalsize \textbf{FACULTAD DE INGENIERÍA DE PRODUCCIÓN Y SERVICIOS}}\\[0.35cm]
+\hrule
+\vspace{0.8cm}
+{\large \textbf{ESCUELA PROFESIONAL DE CIENCIA DE LA COMPUTACIÓN}}
+\vspace{1.2cm}
+
+\includegraphics[width=4cm]{Escudo_UNSA.png}
+\vspace{1.2cm}
+
+{\fontsize{10pt}{18pt}\selectfont \textbf{ANGEL\_DB: ANALIZADOR SEMÁNTICO, TABLA DE SÍMBOLOS}}\\[0.05cm]
+{\fontsize{10pt}{18pt}\selectfont \textbf{Y CONSTRUCCIÓN DEL AST PARA SQL}}\\[0.15cm]
+{\fontsize{10pt}{18pt}\selectfont \textbf{FASE 2 --- PRÁCTICA DE LABORATORIO 6}}
+\vspace{1cm}
+
+\begin{tabular}{rl}
+\textbf{Asignatura:} & Estructuras de Datos Avanzadas \\
+\end{tabular}
+\vspace{0.8cm}
+
+{\large \textbf{Estudiantes}}\\[0.35cm]
+\begin{tabular}{l}
+Condori Pallardel, Emilio Alejandro \\[0.15cm]
+Gama Llicahua, Fernando Antonio \\[0.15cm]
+Quispe Suarez, Angelo Josue \\
+\end{tabular}
+\vfill
+{\large \textbf{Perú -- Arequipa}}\\[0.2cm]
+{\large \textbf{2026}}
+\end{center}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ================================================================== 1
+\section{Introducción}
+
+En las prácticas anteriores construimos las dos primeras etapas del procesador de consultas
+de Angel\_DB: el \textbf{analizador léxico} (Práctica~4), que convierte el texto SQL en tokens con
+línea y columna, y el \textbf{analizador sintáctico predictivo LL(1)} (Práctica~5), que comprueba
+que esos tokens respeten la gramática del subconjunto \code{SELECT}. Una consulta puede ser
+gramaticalmente correcta y aun así no tener sentido: \code{SELECT edad FROM cursos;} está bien
+escrita, pero la tabla \code{cursos} no tiene una columna \code{edad}. Detectar ese tipo de
+problemas es tarea del \textbf{análisis semántico}.
+
+\subsection{Objetivo}
+
+Diseñar e implementar en C++:
+\begin{itemize}
+  \item una \textbf{Tabla de Símbolos} (catálogo del sistema) con los metadatos de tablas,
+        columnas, posiciones ordinales, tipos y restricciones, con búsquedas en $O(1)$ promedio;
+  \item un \textbf{Esquema de Traducción Dirigida por la Sintaxis} (SDT) acoplado a las
+        producciones LL(1) de la Práctica~5 que construye un \textbf{Árbol de Sintaxis Abstracta}
+        (AST) libre de azúcar sintáctica;
+  \item un \textbf{verificador semántico} que recorre el AST, resuelve nombres en el alcance de la
+        tabla del \code{FROM}, expande \code{SELECT *}, detecta columnas duplicadas y comprueba la
+        compatibilidad de tipos en el \code{WHERE}, dejando el árbol \emph{decorado} con tipos;
+  \item un sistema de \textbf{reporte de errores semánticos} con código, causa, identificador
+        conflictivo, línea y columna.
+\end{itemize}
+
+\subsection{Alcance y resultado}
+
+Como indica el enunciado, en esta etapa no se leen registros ni páginas del disco: el análisis
+trabaja solo sobre los metadatos del esquema. Todo el código está en la carpeta
+\code{/semantic\_analyzer} del repositorio, junto a \code{/parser\_ll1} y al lexer, y se compila como
+la biblioteca \code{minidb\_semantic} más el ejecutable \code{sql\_semantic}.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}Xl@{}}
+\toprule
+\textbf{Requisito del enunciado} & \textbf{Estado}\\
+\midrule
+Catálogo con tablas, columnas, ordinal, tipos (INT, FLOAT, VARCHAR, BOOLEAN), PK y nulabilidad & \textcolor{ok}{\textbf{cumplido}}\\
+Esquema de prueba propio con al menos 3 tablas & \textcolor{ok}{\textbf{cumplido}} (3 tablas)\\
+SDT documentado y AST construido desde las producciones LL(1) & \textcolor{ok}{\textbf{cumplido}}\\
+Existencia de tabla, resolución de columnas, expansión de \code{*} & \textcolor{ok}{\textbf{cumplido}}\\
+Duplicados con política documentada & \textcolor{ok}{\textbf{cumplido}} (rechazar / advertir)\\
+Tipos en comparaciones y AND/OR, promoción INT$\to$FLOAT & \textcolor{ok}{\textbf{cumplido}}\\
+Errores con tipo, identificador, línea y columna, sin \emph{crash} & \textcolor{ok}{\textbf{cumplido}}\\
+No analizar si hay errores léxicos o sintácticos; no romper P4 y P5 & \textcolor{ok}{\textbf{cumplido}}\\
+Impresión del AST decorado en consola & \textcolor{ok}{\textbf{cumplido}}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Organización del informe}
+
+La sección~\ref{sec:arq} presenta la arquitectura del módulo. La sección~\ref{sec:catalogo}
+describe la tabla de símbolos y el esquema de prueba. La sección~\ref{sec:sdt} documenta el SDT y
+la jerarquía de clases del AST. La sección~\ref{sec:semantico} explica el verificador semántico y
+la sección~\ref{sec:errores} el manejo de errores. La sección~\ref{sec:pruebas} muestra las pruebas
+con capturas reales y la sección~\ref{sec:repo} el repositorio.
+
+% ================================================================== 2
+\section{Arquitectura del módulo}
+\label{sec:arq}
+
+El análisis semántico se agrega como la tercera y cuarta etapa de un \emph{pipeline}. Cada etapa
+solo se ejecuta si la anterior terminó sin errores; así se cumple el requisito de no iniciar el
+análisis semántico cuando hay errores léxicos o sintácticos.
+
+\begin{center}
+\begin{tikzpicture}[
+  stage/.style={draw=nodeline, fill=nodefill, rounded corners=3pt, align=center,
+                minimum height=1.2cm, text width=1.75cm, font=\small},
+  data/.style={font=\tiny\itshape, align=center, text=black!70},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!70},
+  node distance=1.0cm]
+\node[stage] (lex) {\textbf{Lexer}\\ \scriptsize Práctica 4};
+\node[stage, right=of lex] (par) {\textbf{Parser LL(1)}\\ \scriptsize Práctica 5};
+\node[stage, right=of par, draw=exprline, fill=exprfill] (sdt) {\textbf{AstBuilder}\\ \scriptsize SDT};
+\node[stage, right=of sdt, draw=exprline, fill=exprfill] (sem) {\textbf{Semantic}\\\textbf{Analyzer}\\ \scriptsize Visitor};
+\node[stage, below=1.0cm of sem, draw=catline, fill=catfill, text width=3.0cm] (cat) {\textbf{CatalogManager}\\ \scriptsize tabla de símbolos};
+\node[left=0.35cm of lex, font=\small] (sql) {SQL};
+\node[right=0.3cm of sem, font=\small, align=center] (out) {AST\\decorado};
+\draw[arr] (sql) -- (lex);
+\draw[arr] (lex) -- node[above, data]{tokens} (par);
+\draw[arr] (par) -- node[above, data]{deriv.} (sdt);
+\draw[arr] (sdt) -- node[above, data]{AST} (sem);
+\draw[arr] (sem) -- (out);
+\draw[arr] (cat) -- node[right, data]{metadatos} (sem);
+\node[below=0.95cm of par, font=\scriptsize, text=bad, align=center] (stop)
+  {error léxico o sintáctico $\Rightarrow$ se detiene};
+\draw[-{Stealth}, dashed, draw=bad] (lex.south) |- (stop.west);
+\draw[-{Stealth}, dashed, draw=bad] (par.south) -- (stop.north);
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{No se modificó el lexer ni el parser.} El parser de la Práctica~5 ya devolvía en
+        \code{ParseResult::derivation} la lista de producciones aplicadas en orden (derivación por
+        la izquierda). El SDT se ejecuta sobre esa derivación, por lo que las 38 pruebas del parser
+        y las 49 del lexer siguen pasando sin cambios.
+  \item \textbf{\code{RunPipeline}} encadena las cuatro etapas y devuelve en qué etapa se detuvo
+        (\code{Stage::kLexical}, \code{kSyntax}, \code{kTranslation}, \code{kSemantic} o
+        \code{kAccepted}).
+\end{itemize}
+
+\begin{lstlisting}[caption={\code{src/pipeline.cpp}: cada fase solo corre si la anterior no falló.}]
+PipelineResult RunPipeline(std::string_view sql, const CatalogManager& catalog,
+                           DuplicatePolicy policy) {
+    PipelineResult r;
+    r.lex = Lexer(sql).Tokenize();                       // Practica 4
+    if (!r.lex.Ok()) { r.stage = Stage::kLexical; return r; }
+
+    r.parse = Parser(r.lex.tokens).Parse();              // Practica 5
+    if (!r.parse.Ok()) { r.stage = Stage::kSyntax; return r; }
+
+    BuildResult built = AstBuilder(r.lex.tokens, r.parse.derivation).Build();   // SDT
+    if (!built.Ok()) {
+        r.stage = Stage::kTranslation;
+        r.translation_error = built.error;
+        return r;
+    }
+    r.ast = std::move(built.ast);
+
+    r.semantic = SemanticAnalyzer(catalog, policy).Analyze(*r.ast);              // P6
+    r.stage = r.semantic.Ok() ? Stage::kAccepted : Stage::kSemantic;
+    return r;
+}
+\end{lstlisting}
+
+Organización de los archivos del módulo:
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.2cm}p{9.8cm}@{}}
+\toprule
+\textbf{Archivo} & \textbf{Responsabilidad}\\
+\midrule
+\code{data\_type.hpp/.cpp} & Tipos \code{INT}, \code{FLOAT}, \code{VARCHAR(n)}, \code{BOOLEAN}\\
+\code{catalog\_manager.hpp/.cpp} & Tabla de símbolos: carga, consulta y sugerencias\\
+\code{ast.hpp/.cpp} & Jerarquía de nodos del AST e interfaz \code{AstVisitor}\\
+\code{ast\_builder.hpp/.cpp} & SDT: construcción del AST desde la derivación LL(1)\\
+\code{semantic\_analyzer.hpp/.cpp} & Verificador semántico y diagnósticos SEM-01 \ldots{} SEM-08\\
+\code{ast\_printer.hpp/.cpp} & Impresión jerárquica del AST decorado\\
+\code{pipeline.hpp/.cpp} & Encadena Lexer $\to$ Parser $\to$ SDT $\to$ Semántico\\
+\code{sql\_semantic\_main.cpp} & Programa de línea de comandos \code{sql\_semantic}\\
+\code{catalog/esquema.csv} & Metadatos del esquema de prueba\\
+\code{tests/semantic\_test.cpp} & Batería de 41 pruebas (GoogleTest)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ================================================================== 3
+\section{Tabla de Símbolos: el catálogo del sistema}
+\label{sec:catalogo}
+
+\subsection{Esquema de prueba}
+
+Definimos un esquema académico de tres tablas que cubre los cuatro tipos de dato exigidos, llaves
+primarias y columnas \code{NOT NULL}. Se guarda en \code{semantic\_analyzer/catalog/esquema.csv} y
+también existe idéntico en memoria (\code{CatalogManager::Default()}); una prueba unitaria verifica
+que ambos coinciden.
+
+\begin{center}
+\small
+\begin{tabular}{@{}llclll@{}}
+\toprule
+\textbf{Tabla} & \textbf{Almacenamiento} & \textbf{\#} & \textbf{Columna} & \textbf{Tipo} & \textbf{Restricción}\\
+\midrule
+\multirow{6}{*}{\code{estudiantes}} & \multirow{6}{*}{\code{data/estudiantes.tbl}}
+  & 1 & \code{id} & INT & PK\\
+& & 2 & \code{nombre} & VARCHAR(50) & NOT NULL\\
+& & 3 & \code{edad} & INT & \\
+& & 4 & \code{nota} & FLOAT & \\
+& & 5 & \code{activo} & BOOLEAN & \\
+& & 6 & \code{carrera} & VARCHAR(40) & \\
+\midrule
+\multirow{4}{*}{\code{cursos}} & \multirow{4}{*}{\code{data/cursos.tbl}}
+  & 1 & \code{codigo} & VARCHAR(10) & PK\\
+& & 2 & \code{nombre} & VARCHAR(60) & NOT NULL\\
+& & 3 & \code{creditos} & INT & \\
+& & 4 & \code{obligatorio} & BOOLEAN & \\
+\midrule
+\multirow{6}{*}{\code{matriculas}} & \multirow{6}{*}{\code{data/matriculas.tbl}}
+  & 1 & \code{id} & INT & PK\\
+& & 2 & \code{estudiante\_id} & INT & NOT NULL\\
+& & 3 & \code{curso\_codigo} & VARCHAR(10) & NOT NULL\\
+& & 4 & \code{semestre} & VARCHAR(7) & \\
+& & 5 & \code{nota\_final} & FLOAT & \\
+& & 6 & \code{aprobado} & BOOLEAN & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Formato del archivo de metadatos}
+
+Elegimos un CSV con dos tipos de registro. El orden de aparición de las columnas fija su posición
+ordinal, que luego se usa para expandir \code{SELECT *}.
+
+\begin{lstlisting}[style=plano, caption={Extracto de \code{catalog/esquema.csv}.}]
+# TABLE,<tabla>,<almacenamiento>
+# COLUMN,<tabla>,<columna>,<tipo>[,PK][,NOT_NULL]
+TABLE,estudiantes,data/estudiantes.tbl
+COLUMN,estudiantes,id,INT,PK
+COLUMN,estudiantes,nombre,VARCHAR(50),NOT_NULL
+COLUMN,estudiantes,edad,INT
+COLUMN,estudiantes,nota,FLOAT
+COLUMN,estudiantes,activo,BOOLEAN
+COLUMN,estudiantes,carrera,VARCHAR(40)
+\end{lstlisting}
+
+Al cargar se valida: tipo reconocido (\code{INT}/\code{INTEGER}, \code{FLOAT}/\code{REAL},
+\code{VARCHAR(n)}, \code{BOOLEAN}/\code{BOOL}), tabla existente antes de sus columnas, tablas y
+columnas no repetidas, y que ninguna columna se llame \code{TRUE} o \code{FALSE}. Cualquier problema
+lanza \code{CatalogError} con el archivo y la línea, por ejemplo
+\code{esquema.csv:2: tipo de dato invalido 'DATE'}.
+
+\subsection{Estructuras de datos}
+
+El enunciado pide consultas en $O(1)$ promedio, así que usamos dos niveles de tablas hash. Los
+identificadores SQL no distinguen mayúsculas, por eso las claves se guardan en minúsculas.
+
+\begin{lstlisting}[caption={\code{catalog\_manager.hpp}: metadatos de columnas y tablas.}]
+struct ColumnInfo {
+    std::string name;         // como se declaro en el catalogo
+    std::string table;        // tabla a la que pertenece
+    std::size_t ordinal = 0;  // posicion 1..n dentro de la tabla
+    TypeSpec type;            // INT | FLOAT | VARCHAR(n) | BOOLEAN
+    bool primary_key = false;
+    bool nullable = true;
+};
+
+struct TableInfo {
+    std::string name;
+    std::string storage;                                         // ruta logica
+    std::vector<ColumnInfo> columns;                             // orden ordinal (para *)
+    std::unordered_map<std::string, std::size_t> column_index;   // nombre -> posicion
+    const ColumnInfo* FindColumn(std::string_view name) const;
+};
+
+class CatalogManager {
+    // ...
+private:
+    std::unordered_map<std::string, TableInfo> tables_;          // nombre -> tabla
+};
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Búsquedas en el catálogo: una consulta a la tabla hash en cada nivel.}]
+const ColumnInfo* TableInfo::FindColumn(std::string_view column_name) const {
+    const auto it = column_index.find(ToLower(column_name));
+    return it == column_index.end() ? nullptr : &columns[it->second];
+}
+
+const TableInfo* CatalogManager::FindTable(std::string_view name) const {
+    const auto it = tables_.find(ToLower(name));
+    return it == tables_.end() ? nullptr : &it->second;
+}
+\end{lstlisting}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Operación} & \textbf{Estructura} & \textbf{Costo}\\
+\midrule
+\code{FindTable(nombre)} & \code{unordered\_map<string, TableInfo>} & $O(1)$ promedio\\
+\code{FindColumn(tabla, columna)} & dos búsquedas hash & $O(1)$ promedio\\
+Expansión de \code{*} & \code{vector<ColumnInfo>} en orden ordinal & $O(n)$, $n$ = columnas\\
+Sugerencia de nombre parecido & distancia de Levenshtein & $O(k\cdot m^2)$, solo ante un error\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Los nodos del AST guardan punteros \emph{no propietarios} a \code{TableInfo} y \code{ColumnInfo}.
+Es seguro porque el catálogo vive más que el AST y los elementos de un \code{unordered\_map} no
+cambian de dirección cuando la tabla hash se redimensiona.
+
+\begin{center}
+\begin{tikzpicture}[
+  cls/.style={draw=catline, fill=catfill, rectangle split, rectangle split parts=2,
+              font=\scriptsize, align=left, text width=4.1cm},
+  comp/.style={{Diamond[open,length=3mm]}-, thick, draw=black!60}]
+\node[cls] (cm) {\textbf{CatalogManager}
+  \nodepart{second}\code{- tables\_: unordered\_map}\\
+  \code{+ AddTable(), AddColumn()}\\ \code{+ FindTable(), FindColumn()}\\
+  \code{+ LoadFromCsvFile(), Default()}};
+\node[cls, right=0.6cm of cm] (ti) {\textbf{TableInfo}
+  \nodepart{second}\code{name, storage}\\ \code{columns: vector<ColumnInfo>}\\
+  \code{column\_index: unordered\_map}\\ \code{+ FindColumn()}};
+\node[cls, right=0.6cm of ti, text width=3.0cm] (ci) {\textbf{ColumnInfo}
+  \nodepart{second}\code{name, table, ordinal}\\ \code{type: TypeSpec}\\
+  \code{primary\_key, nullable}};
+\draw[comp] (cm) -- node[above, font=\tiny]{1..*} (ti);
+\draw[comp] (ti) -- node[above, font=\tiny]{1..*} (ci);
+\end{tikzpicture}
+\end{center}
+
+La opción \code{--catalogo} muestra la tabla de símbolos cargada:
+
+\input{../terminales/catalogo}
+
+% ================================================================== 4
+\section{Diseño del SDT y del AST}
+\label{sec:sdt}
+
+\subsection{Gramática de partida}
+
+El SDT se acopla a la gramática LL(1) de la Práctica~5, sin cambiarla:
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}rl@{\hspace{0.5cm}}rl@{}}
+\toprule
+R1 & \NT{Query} $\to$ \Tm{SELECT} \NT{SelList} \Tm{FROM} \Tm{id} \NT{WhereOpt} \Tm{;} & R11 & \NT{AndExpr} $\to$ \NT{Comp} \NT{AndRest}\\
+R2 & \NT{SelList} $\to$ \Tm{*} & R12 & \NT{AndRest} $\to$ \Tm{AND} \NT{Comp} \NT{AndRest}\\
+R3 & \NT{SelList} $\to$ \Tm{id} \NT{ColRest} & R13 & \NT{AndRest} $\to$ \eps\\
+R4 & \NT{ColRest} $\to$ \Tm{,} \Tm{id} \NT{ColRest} & R14 & \NT{Comp} $\to$ \NT{Operand} \NT{RelOp} \NT{Operand}\\
+R5 & \NT{ColRest} $\to$ \eps & R15 & \NT{Operand} $\to$ \Tm{id}\\
+R6 & \NT{WhereOpt} $\to$ \Tm{WHERE} \NT{Cond} & R16 & \NT{Operand} $\to$ \Tm{int}\\
+R7 & \NT{WhereOpt} $\to$ \eps & R17 & \NT{Operand} $\to$ \Tm{dec}\\
+R8 & \NT{Cond} $\to$ \NT{AndExpr} \NT{CondRest} & R18 & \NT{Operand} $\to$ \Tm{str}\\
+R9 & \NT{CondRest} $\to$ \Tm{OR} \NT{AndExpr} \NT{CondRest} & R19--24 & \NT{RelOp} $\to$ \Tm{=} $\mid$ \Tm{<>} $\mid$ \Tm{<} $\mid$ \Tm{>} $\mid$ \Tm{<=} $\mid$ \Tm{>=}\\
+R10 & \NT{CondRest} $\to$ \eps & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Atributos}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+\textbf{Atributo} & \textbf{Clase} & \textbf{Significado}\\
+\midrule
+\Tm{id}.lex, \Tm{int}.lex, \Tm{dec}.lex, \Tm{str}.lex & sintetizado (léxico) & lexema del token\\
+$X$.pos & sintetizado (léxico) & (línea, columna) del token que origina el nodo\\
+\NT{Query}\nodo & sintetizado & raíz del AST (\code{SelectStmtNode})\\
+\NT{SelList}.lista & sintetizado & lista de proyección\\
+\NT{ColRest}\her{} / \NT{ColRest}\sint & heredado / sintetizado & columnas acumuladas / lista final\\
+\NT{WhereOpt}\nodo, \NT{Cond}\nodo & sintetizado & condición del \code{WHERE} (o nulo)\\
+\NT{CondRest}\her, \NT{AndRest}\her & heredado & operando izquierdo acumulado\\
+\NT{CondRest}\sint, \NT{AndRest}\sint & sintetizado & expresión completa\\
+\NT{AndExpr}\nodo, \NT{Comp}\nodo, \NT{Operand}\nodo & sintetizado & subárbol de la expresión\\
+\NT{RelOp}.op & sintetizado & operador relacional\\
+$E$.tipo & sintetizado (fase semántica) & tipo inferido de cada expresión\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+La gramática de atributos es \textbf{L-atribuida}: cada atributo heredado depende solo de
+atributos de símbolos que están a su izquierda en la producción. Por eso se puede evaluar en una
+sola pasada de izquierda a derecha, en el mismo orden en que el parser LL(1) expande los no
+terminales.
+
+\subsection{Reglas semánticas}
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{4.6cm}X@{}}
+\toprule
+\textbf{\#} & \textbf{Producción} & \textbf{Acción semántica}\\
+\midrule
+R1 & \NT{Query} $\to$ \Tm{SELECT} \NT{SelList} \Tm{FROM} \Tm{id} \NT{WhereOpt} \Tm{;} &
+  \NT{Query}\nodo{} = SelectStmt(\NT{SelList}.lista, TableRef(\Tm{id}.lex, \Tm{id}.pos), \NT{WhereOpt}\nodo)\\
+R2 & \NT{SelList} $\to$ \Tm{*} & \NT{SelList}.lista = [Star(\Tm{*}.pos)]; \code{select\_all} = verdadero\\
+R3 & \NT{SelList} $\to$ \Tm{id} \NT{ColRest} &
+  \NT{ColRest}\her{} = [Column(\Tm{id}.lex)]; \NT{SelList}.lista = \NT{ColRest}\sint\\
+R4 & \NT{ColRest} $\to$ \Tm{,} \Tm{id} \NT{ColRest}$_1$ &
+  \NT{ColRest}$_1$\her{} = \NT{ColRest}\her{} ++ [Column(\Tm{id}.lex)]; \NT{ColRest}\sint{} = \NT{ColRest}$_1$\sint\\
+R5 & \NT{ColRest} $\to$ \eps & \NT{ColRest}\sint{} = \NT{ColRest}\her\\
+R6 & \NT{WhereOpt} $\to$ \Tm{WHERE} \NT{Cond} & \NT{WhereOpt}\nodo{} = \NT{Cond}\nodo\\
+R7 & \NT{WhereOpt} $\to$ \eps & \NT{WhereOpt}\nodo{} = nulo\\
+R8 & \NT{Cond} $\to$ \NT{AndExpr} \NT{CondRest} &
+  \NT{CondRest}\her{} = \NT{AndExpr}\nodo; \NT{Cond}\nodo{} = \NT{CondRest}\sint\\
+R9 & \NT{CondRest} $\to$ \Tm{OR} \NT{AndExpr} \NT{CondRest}$_1$ &
+  \NT{CondRest}$_1$\her{} = Binary(OR, \NT{CondRest}\her, \NT{AndExpr}\nodo); \NT{CondRest}\sint{} = \NT{CondRest}$_1$\sint\\
+R10 & \NT{CondRest} $\to$ \eps & \NT{CondRest}\sint{} = \NT{CondRest}\her\\
+R11 & \NT{AndExpr} $\to$ \NT{Comp} \NT{AndRest} &
+  \NT{AndRest}\her{} = \NT{Comp}\nodo; \NT{AndExpr}\nodo{} = \NT{AndRest}\sint\\
+R12 & \NT{AndRest} $\to$ \Tm{AND} \NT{Comp} \NT{AndRest}$_1$ &
+  \NT{AndRest}$_1$\her{} = Binary(AND, \NT{AndRest}\her, \NT{Comp}\nodo); \NT{AndRest}\sint{} = \NT{AndRest}$_1$\sint\\
+R13 & \NT{AndRest} $\to$ \eps & \NT{AndRest}\sint{} = \NT{AndRest}\her\\
+R14 & \NT{Comp} $\to$ \NT{Operand}$_1$ \NT{RelOp} \NT{Operand}$_2$ &
+  \NT{Comp}\nodo{} = Binary(\NT{RelOp}.op, \NT{Operand}$_1$\nodo, \NT{Operand}$_2$\nodo), pos = \NT{RelOp}.pos\\
+R15 & \NT{Operand} $\to$ \Tm{id} & Literal(BOOLEAN) si \Tm{id}.lex $\in$ \{TRUE, FALSE\}; si no, Column(\Tm{id}.lex)\\
+R16 & \NT{Operand} $\to$ \Tm{int} & \NT{Operand}\nodo{} = Literal(INT, \Tm{int}.lex)\\
+R17 & \NT{Operand} $\to$ \Tm{dec} & \NT{Operand}\nodo{} = Literal(FLOAT, \Tm{dec}.lex)\\
+R18 & \NT{Operand} $\to$ \Tm{str} & \NT{Operand}\nodo{} = Literal(VARCHAR, sin\_comillas(\Tm{str}.lex))\\
+R19--24 & \NT{RelOp} $\to$ \Tm{=} $\mid$ \Tm{<>} $\mid$ \Tm{<} $\mid$ \Tm{>} $\mid$ \Tm{<=} $\mid$ \Tm{>=} &
+  \NT{RelOp}.op = EQ $\mid$ NE $\mid$ LT $\mid$ GT $\mid$ LE $\mid$ GE\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Tres decisiones de diseño salen de esta tabla:
+
+\begin{itemize}
+  \item \textbf{Asociatividad por la izquierda.} Para ser LL(1), \NT{CondRest} y \NT{AndRest} son
+        recursivas por la \emph{derecha}. Si el árbol se armara siguiendo esa recursión,
+        \code{a OR b OR c} quedaría como \code{a OR (b OR c)}. El atributo heredado \her{} lleva el
+        subárbol ya construido a la izquierda, así que el resultado es \code{(a OR b) OR c}, como en
+        SQL.
+  \item \textbf{Precedencia.} \code{AND} liga más fuerte que \code{OR} porque \NT{AndExpr} es el
+        operando de \NT{CondRest}; el SDT no necesita reglas extra.
+  \item \textbf{Eliminación del azúcar sintáctica.} Los no terminales auxiliares, las comas, el
+        \code{;} y las palabras clave no generan nodos. El AST solo contiene lo que tiene
+        significado.
+\end{itemize}
+
+\subsection{Implementación del SDT}
+
+\code{AstBuilder} recibe los tokens y la derivación y tiene un procedimiento por no terminal. Cada
+procedimiento recibe sus atributos heredados como parámetros, consume la siguiente producción con
+\code{Expand} y los terminales de su lado derecho con \code{Match}, y devuelve su atributo
+sintetizado. Como las producciones se consumen en el orden en que el parser las aplicó, las acciones
+se ejecutan en el mismo punto de la expansión que si estuvieran insertadas en la pila del parser.
+
+\begin{lstlisting}[caption={\code{ast\_builder.cpp}: consumo de la derivación del parser LL(1).}]
+int AstBuilder::Expand(NonTerminal lhs) {
+    if (rule_pos_ >= derivation_.size()) {
+        throw TranslationError("derivacion incompleta: falta expandir " +
+                               std::string(ToString(lhs)));
+    }
+    const int rule = derivation_[rule_pos_++];
+    if (GetProduction(rule).lhs != lhs) {
+        throw TranslationError("se esperaba una produccion de " + std::string(ToString(lhs)) +
+                               " y llego R" + std::to_string(rule));
+    }
+    return rule;
+}
+
+const Token& AstBuilder::Match(TokenType type) {
+    if (token_pos_ >= tokens_.size() || tokens_[token_pos_].type != type) {
+        throw TranslationError("se esperaba el terminal " + std::string(TerminalName(type)));
+    }
+    return tokens_[token_pos_++];
+}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={R1 y R2--R5: raíz del AST y lista de proyección.}]
+// R1  <Query> -> SELECT <SelList> FROM id <WhereOpt> ;
+std::unique_ptr<SelectStmtNode> AstBuilder::Query() {
+    Expand(NonTerminal::kQuery);
+    const Token& select = Match(TokenType::kKeywordSelect);
+    auto stmt = std::make_unique<SelectStmtNode>(PosOf(select));
+    SelList(*stmt);
+    Match(TokenType::kKeywordFrom);
+    const Token& table = Match(TokenType::kIdentifier);
+    stmt->SetFrom(std::make_unique<TableRefNode>(table.lexeme, PosOf(table)));
+    stmt->SetWhere(WhereOpt());
+    Match(TokenType::kSemicolon);
+    return stmt;
+}
+
+// R2 <SelList> -> *    |    R3 <SelList> -> id <ColRest>
+void AstBuilder::SelList(SelectStmtNode& stmt) {
+    if (Expand(NonTerminal::kSelList) == 2) {
+        const Token& star = Match(TokenType::kAsterisk);
+        stmt.Projections().push_back(std::make_unique<StarNode>(PosOf(star)));
+        stmt.SetSelectAll(true);
+        return;
+    }
+    const Token& id = Match(TokenType::kIdentifier);
+    stmt.Projections().push_back(std::make_unique<ColumnNode>(id.lexeme, PosOf(id)));
+    ColRest(stmt.Projections());     // ColRest.her = lista con la primera columna
+}
+
+// R4 <ColRest> -> , id <ColRest>   |   R5 <ColRest> -> eps
+void AstBuilder::ColRest(std::vector<std::unique_ptr<ExprNode>>& list) {
+    while (Expand(NonTerminal::kColRest) == 4) {   // recursion de cola -> iteracion
+        Match(TokenType::kComma);
+        const Token& id = Match(TokenType::kIdentifier);
+        list.push_back(std::make_unique<ColumnNode>(id.lexeme, PosOf(id)));
+    }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={R9--R10: el atributo heredado acumula el árbol izquierdo (OR asocia por la izquierda).}]
+std::unique_ptr<ExprNode> AstBuilder::CondRest(std::unique_ptr<ExprNode> inherited) {
+    if (Expand(NonTerminal::kCondRest) == 10) {
+        return inherited;                       // R10: CondRest.sin = CondRest.her
+    }
+    const Token& op = Match(TokenType::kKeywordOr);
+    auto right = AndExpr();
+    auto node = std::make_unique<BinaryExprNode>(BinaryOp::kOr, std::move(inherited),
+                                                 std::move(right), PosOf(op));
+    return CondRest(std::move(node));           // CondRest1.her = Binary(OR, ...)
+}
+
+// R14 <Comp> -> <Operand> <RelOp> <Operand>   (la posicion es la del operador)
+std::unique_ptr<ExprNode> AstBuilder::Comp() {
+    Expand(NonTerminal::kComp);
+    auto left = Operand();
+    const SourcePos op_pos = PosOf(tokens_.at(token_pos_));
+    const BinaryOp op = RelOp();
+    auto right = Operand();
+    return std::make_unique<BinaryExprNode>(op, std::move(left), std::move(right), op_pos);
+}
+\end{lstlisting}
+
+En R15 se resuelve un detalle de la gramática: el lexer de la Práctica~4 no tiene \code{TRUE} ni
+\code{FALSE} como palabras reservadas, por lo que llegan como \Tm{id}. El SDT los convierte en
+literales \code{BOOLEAN} y el catálogo prohíbe columnas con esos nombres, así que no hay
+ambigüedad. Los literales quedan tipados desde su construcción: \code{INT}, \code{FLOAT},
+\code{VARCHAR} (sin comillas y con \code{''} reducido a \code{'}) o \code{BOOLEAN}.
+
+\subsection{Ejemplo de evaluación}
+
+Para \code{SELECT nombre FROM estudiantes WHERE edad >= 18 AND nota > 15;} el parser produce la
+derivación \code{R1 R3 R5 R6 R8 R11 R14 R15 R24 R16 R12 R14 R15 R22 R16 R13 R10}. Las acciones se
+evalúan así:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Paso} & \textbf{Regla} & \textbf{Efecto}\\
+\midrule
+1 & R1, R3, R5 & proyección = [Column(nombre)]; TableRef(estudiantes)\\
+2 & R6, R8, R11 & se entra a \NT{Cond} y a \NT{AndExpr}\\
+3 & R14, R15, R24, R16 & $c_1$ = Binary($\geq$, Column(edad), Literal(INT 18))\\
+4 & R11 & \NT{AndRest}\her{} = $c_1$\\
+5 & R12, R14, R15, R22, R16 & $a_1$ = Binary(AND, $c_1$, Binary($>$, Column(nota), Literal(INT 15)))\\
+6 & R13 & \NT{AndRest}\sint{} = $a_1$\\
+7 & R10 & \NT{CondRest}\her{} = $a_1$ = \NT{CondRest}\sint\\
+8 & R6, R1 & \NT{WhereOpt}\nodo{} = $a_1$; \NT{Query}\nodo{} = SelectStmt(\ldots)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Jerarquía de clases del AST}
+
+\begin{center}
+\begin{tikzpicture}[
+  cls/.style={draw=nodeline, fill=nodefill, rectangle split, rectangle split parts=2,
+              font=\scriptsize, align=left, text width=3.0cm},
+  ecls/.style={cls, draw=exprline, fill=exprfill},
+  inh/.style={-{Triangle[open,length=2.5mm]}, draw=black!60},
+  node distance=0.45cm and 0.35cm]
+\node[ecls, text width=2.05cm] (star) {\textbf{StarNode}
+  \nodepart{second}\code{*} antes de expandir};
+\node[ecls, right=0.18cm of star, text width=2.5cm] (col) {\textbf{ColumnNode}
+  \nodepart{second}\code{name}\\ \code{ColumnInfo* column}\\ \code{from\_star}};
+\node[ecls, right=0.18cm of col, text width=2.2cm] (lit) {\textbf{LiteralNode}
+  \nodepart{second}\code{lexeme}\\ \code{value (variant)}};
+\node[ecls, right=0.18cm of lit, text width=2.65cm] (bin) {\textbf{BinaryExprNode}
+  \nodepart{second}\code{op: BinaryOp}\\ \code{left, right}};
+\node[ecls, right=0.18cm of bin, text width=1.85cm] (cast) {\textbf{CastNode}
+  \nodepart{second}\code{operand}\\ INT$\to$FLOAT};
+\node[cls, above=1.1cm of star.north west, anchor=south west, text width=3.0cm] (sel) {\textbf{SelectStmtNode}
+  \nodepart{second}\code{projections}\\ \code{from, where}\\ \code{select\_all}};
+\node[cls, right=0.5cm of sel.north east, anchor=north west, text width=3.0cm] (tab) {\textbf{TableRefNode}
+  \nodepart{second}\code{name}\\ \code{TableInfo* table}};
+\node[ecls, above=1.1cm of bin.north, anchor=south, text width=3.2cm] (expr) {\textbf{ExprNode} \textit{(abstracta)}
+  \nodepart{second}\code{- type: DataType}\\ \code{+ Type(), SetType()}};
+\node[cls, above=1.0cm of tab.north, anchor=south, text width=3.4cm] (ast) {\textbf{AstNode} \textit{(abstracta)}
+  \nodepart{second}\code{- pos: SourcePos}\\ \code{+ Accept(AstVisitor\&)}};
+\draw[inh] (sel.north) |- ($(ast.south)+(0,-0.45)$) -- (ast.south);
+\draw[inh] (tab.north) |- ($(ast.south)+(0,-0.45)$);
+\draw[inh] (expr.north) |- ($(ast.south)+(0,-0.45)$);
+\coordinate (bus) at ($(expr.south)+(0,-0.45)$);
+\foreach \n in {star,col,lit,bin,cast} { \draw[inh] (\n.north) |- (bus) -- (expr.south); }
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+  \item Los hijos se poseen con \code{std::unique\_ptr}: el árbol se libera solo y no hay punteros
+        colgantes ni fugas.
+  \item La \emph{decoración} son punteros no propietarios al catálogo (\code{TableInfo*},
+        \code{ColumnInfo*}) y el \code{DataType} de cada \code{ExprNode}. Antes del análisis los
+        tipos de columnas valen \code{?} (\code{kUnknown}); un nodo con error queda en
+        \code{kError}.
+  \item \code{CastNode} no lo crea el parser: lo inserta el verificador al promover un operando
+        \code{INT} a \code{FLOAT}.
+\end{itemize}
+
+\begin{lstlisting}[caption={\code{ast.hpp}: un nodo de expresión y la interfaz Visitor.}]
+class BinaryExprNode final : public ExprNode {
+public:
+    BinaryExprNode(BinaryOp op, std::unique_ptr<ExprNode> left, std::unique_ptr<ExprNode> right,
+                   SourcePos pos)
+        : ExprNode(pos), op_(op), left_(std::move(left)), right_(std::move(right)) {}
+    void Accept(AstVisitor& visitor) override;
+
+    BinaryOp Op() const { return op_; }
+    ExprNode& Left() const { return *left_; }
+    ExprNode& Right() const { return *right_; }
+    // El analizador envuelve un operando en un CastNode al promoverlo.
+    std::unique_ptr<ExprNode>& LeftSlot() { return left_; }
+    std::unique_ptr<ExprNode>& RightSlot() { return right_; }
+private:
+    BinaryOp op_;
+    std::unique_ptr<ExprNode> left_;
+    std::unique_ptr<ExprNode> right_;
+};
+
+class AstVisitor {
+public:
+    virtual ~AstVisitor() = default;
+    virtual void Visit(SelectStmtNode& node) = 0;
+    virtual void Visit(TableRefNode& node) = 0;
+    virtual void Visit(StarNode& node) = 0;
+    virtual void Visit(ColumnNode& node) = 0;
+    virtual void Visit(LiteralNode& node) = 0;
+    virtual void Visit(BinaryExprNode& node) = 0;
+    virtual void Visit(CastNode& node) = 0;
+};
+\end{lstlisting}
+
+Usamos el \textbf{patrón Visitor} para separar las operaciones de los nodos: el
+\code{SemanticAnalyzer} y la impresora \code{AstPrinter} son dos visitantes distintos y los nodos no
+conocen ninguno de los dos.
+
+% ================================================================== 5
+\section{Analizador semántico}
+\label{sec:semantico}
+
+\subsection{Orden del recorrido}
+
+El \code{FROM} define el \emph{alcance} de los identificadores, así que se resuelve primero aunque
+en el texto aparezca después del \code{SELECT}:
+
+\begin{lstlisting}[caption={\code{semantic\_analyzer.cpp}: FROM $\to$ SELECT $\to$ WHERE.}]
+void SemanticAnalyzer::Visit(SelectStmtNode& node) {
+    node.From()->Accept(*this);              // 1. tabla del FROM -> scope_
+
+    if (node.SelectAll()) {
+        ExpandStar(node);                    // 2a. SELECT *
+    } else {
+        for (auto& item : node.Projections()) {
+            item->Accept(*this);             // 2b. resolver cada columna
+        }
+        CheckDuplicates(node);
+    }
+
+    if (ExprNode* where = node.Where()) {
+        where->Accept(*this);                // 3. resolver y tipar el WHERE
+        const DataType t = where->Type();
+        if (t != DataType::kBoolean && t != DataType::kError) {
+            Report(SemanticErrorKind::kNonBooleanWhere, ToSql(*where), /* ... */, where->Pos());
+        }
+    }
+}
+\end{lstlisting}
+
+\subsection{Regla 1: existencia de la tabla}
+
+\begin{lstlisting}
+void SemanticAnalyzer::Visit(TableRefNode& node) {
+    scope_ = catalog_.FindTable(node.Name());
+    if (scope_ != nullptr) {
+        node.Resolve(scope_);
+        return;
+    }
+    scope_failed_ = true;
+    std::string message = "la tabla '" + node.Name() + "' no esta registrada en el catalogo";
+    const std::string hint = catalog_.SuggestTable(node.Name());
+    if (!hint.empty()) {
+        message += " (¿quiso decir '" + hint + "'?)";
+    }
+    Report(SemanticErrorKind::kUnknownTable, node.Name(), std::move(message), node.Pos());
+}
+\end{lstlisting}
+
+\subsection{Regla 2: resolución de identificadores}
+
+Cada columna, tanto del \code{SELECT} como del \code{WHERE}, se busca \emph{solo} en la tabla del
+\code{FROM}. Si existe en otra tabla del catálogo igualmente es un error, porque está fuera de
+alcance. Si la tabla no existe no se reportan las columnas: ya hay un SEM-01 y no hay contra qué
+resolverlas.
+
+\begin{lstlisting}
+void SemanticAnalyzer::Visit(ColumnNode& node) {
+    if (node.Resolved() != nullptr) return;            // ya resuelta (viene de *)
+    if (scope_ == nullptr) {
+        node.SetType(DataType::kError);                // sin cascada tras SEM-01
+        return;
+    }
+    const ColumnInfo* column = scope_->FindColumn(node.Name());
+    if (column != nullptr) {
+        node.Resolve(column);                          // decora: ColumnInfo + tipo
+        return;
+    }
+    node.SetType(DataType::kError);
+    std::string message = "la columna '" + node.Name() + "' no pertenece a la tabla '" +
+                          scope_->name + "'";
+    const std::string hint = CatalogManager::SuggestColumn(*scope_, node.Name());
+    if (!hint.empty()) message += " (¿quiso decir '" + hint + "'?)";
+    Report(SemanticErrorKind::kUnknownColumn, node.Name(), std::move(message), node.Pos());
+}
+\end{lstlisting}
+
+\subsection{Regla 3: expansión del comodín}
+
+\begin{lstlisting}
+void SemanticAnalyzer::ExpandStar(SelectStmtNode& stmt) {
+    if (scope_ == nullptr) { /* la tabla no existe: el * queda en kError */ return; }
+    const SourcePos star_pos = stmt.Projections().front()->Pos();
+    std::vector<std::unique_ptr<ExprNode>> expanded;
+    for (const ColumnInfo& column : scope_->columns) {   // orden ordinal del catalogo
+        auto node = std::make_unique<ColumnNode>(column.name, star_pos);
+        node->Resolve(&column);
+        node->MarkFromStar();
+        expanded.push_back(std::move(node));
+    }
+    stmt.Projections() = std::move(expanded);            // StarNode -> lista explicita
+}
+\end{lstlisting}
+
+\subsection{Regla 4: columnas duplicadas}
+
+La comparación se hace sobre la columna \emph{resuelta} (su ordinal), así que \code{nombre} y
+\code{NOMBRE} cuentan como la misma. \textbf{Política del equipo:} por defecto el duplicado es un
+\textbf{error} (SEM-03), porque una proyección repetida casi siempre es un descuido. Con
+\code{--dup=warn} (\code{DuplicatePolicy::kWarn}) se emite una advertencia y la consulta es válida.
+
+\begin{lstlisting}
+void SemanticAnalyzer::CheckDuplicates(const SelectStmtNode& stmt) {
+    std::unordered_map<std::size_t, const ColumnNode*> seen;   // ordinal -> 1ra aparicion
+    for (const auto& item : stmt.Projections()) {
+        const auto* col = dynamic_cast<const ColumnNode*>(item.get());
+        if (col == nullptr || col->Resolved() == nullptr) continue;
+        const auto [it, inserted] = seen.emplace(col->Resolved()->ordinal, col);
+        if (inserted) continue;
+        const SourcePos first = it->second->Pos();
+        Report(SemanticErrorKind::kDuplicateColumn, col->Name(),
+               "la columna '" + col->Resolved()->name + "' ya fue proyectada en " +
+                   std::to_string(first.line) + ":" + std::to_string(first.column),
+               col->Pos(),
+               policy_ == DuplicatePolicy::kReject ? Severity::kError : Severity::kWarning);
+    }
+}
+\end{lstlisting}
+
+\subsection{Regla 5: verificación y coerción de tipos}
+
+El \code{WHERE} se recorre en postorden: primero se tipan los operandos y luego se comprueba el
+operador. La matriz de compatibilidad para \code{= <> < > <= >=} es:
+
+\begin{center}
+\small
+\begin{tabular}{@{}l|cccc@{}}
+\toprule
+\textbf{izq. \textbackslash{} der.} & \textbf{INT} & \textbf{FLOAT} & \textbf{VARCHAR} & \textbf{BOOLEAN}\\
+\midrule
+\textbf{INT}     & \textcolor{ok}{\checkmark} & \textcolor{ok}{\checkmark} INT$\to$FLOAT & \textcolor{bad}{SEM-04} & \textcolor{bad}{SEM-04}\\
+\textbf{FLOAT}   & \textcolor{ok}{\checkmark} INT$\to$FLOAT & \textcolor{ok}{\checkmark} & \textcolor{bad}{SEM-04} & \textcolor{bad}{SEM-04}\\
+\textbf{VARCHAR} & \textcolor{bad}{SEM-04} & \textcolor{bad}{SEM-04} & \textcolor{ok}{\checkmark} (lexicográfico) & \textcolor{bad}{SEM-04}\\
+\textbf{BOOLEAN} & \textcolor{bad}{SEM-04} & \textcolor{bad}{SEM-04} & \textcolor{bad}{SEM-04} & \textcolor{ok}{\checkmark} solo \code{=} \code{<>}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item Toda comparación produce \code{BOOLEAN}, incluso si tuvo error. Así un error dentro de
+        \code{a AND b} no genera un segundo error en el \code{AND}.
+  \item La promoción numérica se \emph{materializa} en el AST: el operando \code{INT} se envuelve
+        en un \code{CastNode} a \code{FLOAT}, que luego se ve en la impresión del árbol.
+  \item Sobre \code{BOOLEAN} no está definido un orden, por lo que \code{<}, \code{>}, \code{<=} y
+        \code{>=} son SEM-05.
+  \item \code{AND} y \code{OR} exigen operandos \code{BOOLEAN} (SEM-06) y la condición completa del
+        \code{WHERE} debe ser \code{BOOLEAN} (SEM-08).
+\end{itemize}
+
+\begin{lstlisting}[caption={Comprobación de comparaciones y de operadores lógicos.}]
+void SemanticAnalyzer::CheckComparison(BinaryExprNode& node) {
+    node.SetType(DataType::kBoolean);
+    const DataType lt = node.Left().Type();
+    const DataType rt = node.Right().Type();
+    if (lt == DataType::kError || rt == DataType::kError) return;   // ya reportado
+
+    if (IsNumeric(lt) && IsNumeric(rt)) {                 // promocion INT -> FLOAT
+        if (lt == DataType::kInt && rt == DataType::kFloat) {
+            node.LeftSlot() = std::make_unique<CastNode>(std::move(node.LeftSlot()),
+                                                         DataType::kFloat);
+        } else if (lt == DataType::kFloat && rt == DataType::kInt) {
+            node.RightSlot() = std::make_unique<CastNode>(std::move(node.RightSlot()),
+                                                          DataType::kFloat);
+        }
+        return;
+    }
+    if (lt == rt && lt == DataType::kVarchar) return;
+    if (lt == rt && lt == DataType::kBoolean) {
+        if (node.Op() != BinaryOp::kEqual && node.Op() != BinaryOp::kNotEqual) {
+            Report(SemanticErrorKind::kInvalidOperator, ToSql(node), /* ... */, node.Pos());
+        }
+        return;
+    }
+    Report(SemanticErrorKind::kTypeMismatch, ToSql(node),
+           "no se puede comparar " + std::string(ToString(lt)) + " con " +
+               std::string(ToString(rt)) + " en \"" + ToSql(node) + "\"",
+           node.Pos());
+}
+
+void SemanticAnalyzer::CheckLogical(BinaryExprNode& node) {
+    node.SetType(DataType::kBoolean);
+    const auto check = [&](const ExprNode& operand, const char* side) {
+        const DataType t = operand.Type();
+        if (t == DataType::kBoolean || t == DataType::kError) return;
+        Report(SemanticErrorKind::kNonBooleanOperand, ToSql(operand), /* ... */, operand.Pos());
+    };
+    check(node.Left(), "izquierdo");
+    check(node.Right(), "derecho");
+}
+\end{lstlisting}
+
+Con la gramática de la Práctica~5 los operandos de \code{AND}/\code{OR} siempre son comparaciones,
+por lo que SEM-06 y SEM-08 no se pueden provocar escribiendo SQL. Igual implementamos la regla que
+pide el enunciado y la probamos construyendo el AST a mano (sección~\ref{sec:pruebas}); quedará
+lista si la gramática se amplía con columnas booleanas sueltas o paréntesis.
+
+Los literales enteros también se validan: \code{INT} es de 32 bits, así que un literal como
+\code{3000000000} es SEM-07.
+
+% ================================================================== 6
+\section{Manejo de errores semánticos}
+\label{sec:errores}
+
+\subsection{Catálogo de errores}
+
+\begin{center}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}llXl@{}}
+\toprule
+\textbf{Código} & \textbf{Tipo} & \textbf{Posición reportada} & \textbf{Ejemplo}\\
+\midrule
+SEM-01 & tabla inexistente & token de la tabla & \code{SELECT * FROM alumnos;}\\
+SEM-02 & columna inexistente & token de la columna & \code{SELECT creditos FROM estudiantes;}\\
+SEM-03 & columna duplicada & 2da aparición (indica la 1ra) & \code{SELECT nombre, nombre FROM \ldots}\\
+SEM-04 & tipos incompatibles & token del operador & \code{WHERE edad = 'veinte'}\\
+SEM-05 & operador no aplicable al tipo & token del operador & \code{WHERE activo < FALSE}\\
+SEM-06 & operando no booleano en AND/OR & operando & (AST construido a mano)\\
+SEM-07 & literal inválido & token del literal & \code{WHERE edad > 3000000000}\\
+SEM-08 & condición del WHERE no booleana & raíz del WHERE & (AST construido a mano)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Estructura del diagnóstico}
+
+Cada error guarda su severidad, su categoría, el identificador o la expresión conflictiva, el
+mensaje y la posición. La posición se \emph{hereda} del token que originó el nodo, que a su vez la
+recibió del lexer, por lo que no hubo que calcular nada nuevo.
+
+\begin{lstlisting}
+struct SemanticDiagnostic {
+    Severity severity = Severity::kError;       // error | advertencia
+    SemanticErrorKind kind;                     // SEM-01 ... SEM-08
+    std::string identifier;                     // "edad", "edad = 'veinte'"...
+    std::string message;
+    SourcePos pos;                              // linea y columna del token
+
+    // "[1:38] error SEM-04 tipos incompatibles: no se puede comparar INT con ..."
+    std::string Format() const;
+};
+\end{lstlisting}
+
+El programa \code{sql\_semantic} imprime además la línea de la consulta y una marca \code{\textasciicircum} bajo
+la columna del error, y termina con código \code{3} (error semántico), distinto del \code{1} de los
+errores léxicos y sintácticos.
+
+\subsection{Recuperación y robustez}
+
+\begin{itemize}
+  \item \textbf{Todos los errores en una pasada.} El verificador no se detiene en el primer error.
+  \item \textbf{Sin errores en cascada.} Un nodo que falla queda con tipo \code{kError}; las reglas
+        que lo usan como operando lo ignoran. Una tabla inexistente no produce además un error por
+        cada columna.
+  \item \textbf{Sugerencias.} Para SEM-01 y SEM-02 se busca el nombre más parecido del catálogo con
+        distancia de Levenshtein $\le 2$: \code{(¿quiso decir 'nombre'?)}.
+  \item \textbf{Sin fallos de memoria.} Los nodos se poseen con \code{unique\_ptr} y ningún camino
+        desreferencia un puntero sin comprobarlo. Si el SDT recibiera una derivación inconsistente,
+        lo informa en \code{BuildResult::error} en lugar de fallar. Toda la batería y los escenarios
+        de demostración se ejecutaron con AddressSanitizer y UndefinedBehaviorSanitizer
+        (\code{-DMINIDB\_ENABLE\_SANITIZERS=ON}) sin ningún reporte.
+\end{itemize}
+
+% ================================================================== 7
+\section{Pruebas y validación}
+\label{sec:pruebas}
+
+\subsection{Batería de pruebas unitarias}
+
+\code{semantic\_analyzer/tests/semantic\_test.cpp} contiene 41 pruebas con GoogleTest, registradas
+en CTest igual que las de las prácticas anteriores:
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}lcX@{}}
+\toprule
+\textbf{Grupo} & \textbf{N.\textsuperscript{o}} & \textbf{Qué verifica}\\
+\midrule
+\code{CatalogTest} & 8 & 3 tablas y 4 tipos, mayúsculas, ordinales, PK/NOT NULL, CSV $=$ memoria, errores de carga con línea, sugerencias\\
+\code{AstBuilderTest} & 5 & proyección y tabla, precedencia y asociatividad de AND/OR, literales tipados, posiciones heredadas, derivación inconsistente sin \emph{crash}\\
+\code{SemanticValidTest} & 7 & proyección específica, resolución, expansión ordenada de \code{*}, WHERE compuestos, WHERE BOOLEAN, \code{CastNode}, impresión del AST\\
+\code{SemanticErrorTest} & 7 & tabla inexistente, sin cascada, columna inexistente en SELECT y WHERE, columna de otra tabla, sugerencia, varios errores a la vez\\
+\code{SemanticDuplicateTest} & 2 & política \emph{rechazar} y política \emph{advertir}\\
+\code{SemanticTypeTest} & 9 & INT/VARCHAR, VARCHAR/INT, FLOAT/VARCHAR, BOOLEAN, orden en BOOLEAN, rango de INT, posiciones en multilínea, AND/OR no booleanos, WHERE no booleano\\
+\code{PipelineTest} & 3 & errores léxicos y sintácticos no llegan al semántico; las 24 producciones generan AST\\
+\midrule
+\textbf{Total} & \textbf{41} & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Pruebas representativas de \code{semantic\_test.cpp}.}]
+TEST(SemanticValidTest, StarExpandsToOrderedColumnList) {
+    PipelineResult r = Run("SELECT * FROM matriculas;");
+    ASSERT_TRUE(r.Ok());
+    const TableInfo* t = Catalog().FindTable("matriculas");
+    ASSERT_EQ(r.ast->Projections().size(), t->columns.size());
+    for (std::size_t i = 0; i < t->columns.size(); ++i) {
+        const ColumnNode& col = ColumnAt(*r.ast, i);
+        EXPECT_EQ(col.Name(), t->columns[i].name);
+        EXPECT_EQ(col.Resolved(), &t->columns[i]);
+        EXPECT_TRUE(col.FromStar());
+    }
+}
+
+TEST(SemanticTypeTest, IntVersusVarchar) {
+    const SemanticDiagnostic d = ExpectSemanticError(
+        "SELECT * FROM estudiantes WHERE edad = 'veinte';", K::kTypeMismatch);
+    EXPECT_EQ(d.pos.column, 38U);                 // posicion del operador
+    EXPECT_EQ(d.identifier, "edad = 'veinte'");
+}
+
+TEST(PipelineTest, SyntaxErrorsStopBeforeSemantics) {
+    for (const std::string sql : {"SELECT * WHERE edad > 18 FROM alumnos;",
+                                  "SELECT nombre FROM ;", "SELECT nombre FROM alumnos"}) {
+        const PipelineResult r = Run(sql);
+        EXPECT_EQ(r.stage, Stage::kSyntax) << sql;
+        EXPECT_EQ(r.ast, nullptr) << sql;           // 'alumnos' no llega a revisarse
+        EXPECT_TRUE(r.semantic.errors.empty()) << sql;
+    }
+}
+\end{lstlisting}
+
+Las capturas siguientes son salidas reales de \code{sql\_semantic}. El script
+\ruta{semantic_analyzer/scripts/demo_semantic.sh} ejecuta los 19 escenarios y guarda la salida
+completa en \ruta{semantic_analyzer/resultados/demo_semantic.txt}.
+
+\subsection{Consultas válidas: proyección específica}
+
+Las columnas se resuelven contra \code{estudiantes} y cada una queda decorada con tabla, ordinal y
+tipo. Sin \code{WHERE}, la derivación usa R7 y el AST no tiene ese nodo.
+
+\input{../terminales/valida_proyeccion}
+
+\subsection{Consultas válidas: expansión de \code{SELECT *}}
+
+Con \code{--ast-sin-decorar} se ve el árbol tal como sale del SDT y después del análisis. Antes:
+un \code{Star} y tipos \code{?} en las columnas (los literales ya traen su tipo). Después: el
+\code{*} reemplazado por las 4 columnas de \code{cursos} en orden ordinal, y un \code{CastNode}
+porque \code{creditos} (INT) se compara con \code{4.5} (FLOAT).
+
+\input{../terminales/valida_estrella}
+
+\subsection{Consultas válidas: WHERE compuesto}
+
+\code{AND} queda por debajo de \code{OR}, los tres operadores llevan su posición y se inserta un
+\code{Cast} para \code{nota > 15}. \code{TRUE} se reconoce como literal \code{BOOLEAN}.
+
+\input{../terminales/valida_compuesta}
+
+\input{../terminales/valida_matriculas}
+
+\subsection{Error de entidad inexistente}
+
+Tabla no registrada, tabla mal escrita (con sugerencia), columna de otra tabla en el
+\code{SELECT} y columna inexistente en el \code{WHERE}:
+
+\input{../terminales/err_entidad}
+
+Varios errores en una misma consulta se informan en una sola pasada, cada uno en su línea y
+columna:
+
+\input{../terminales/err_multiple}
+
+\subsection{Error de incompatibilidad de tipos}
+
+Los dos casos del enunciado (\code{edad = 'veinte'} y \code{nombre > 100}), un operador de orden
+sobre \code{BOOLEAN} y un literal fuera del rango de \code{INT}:
+
+\input{../terminales/err_tipos}
+
+En una consulta de varias líneas, el error se ubica en la línea 3, en el operador de la comparación
+inválida, aunque esté dentro de una condición con \code{AND} y \code{OR}:
+
+\input{../terminales/err_tipos_multilinea}
+
+\subsection{Columnas duplicadas}
+
+\input{../terminales/duplicados}
+
+\subsection{Integración con las prácticas 4 y 5}
+
+Con un error léxico o sintáctico el proceso se detiene en esa fase y la tabla \code{alumnos}, que no
+existe, nunca se revisa:
+
+\input{../terminales/integracion}
+
+% ================================================================== 8
+\section{Repositorio}
+\label{sec:repo}
+
+\subsection{Estructura de \code{/semantic\_analyzer}}
+
+El módulo está en su propia carpeta, al mismo nivel que \code{/parser\_ll1}, con el mismo orden:
+encabezados en \code{include/}, implementaciones en \code{src/}, pruebas en \code{tests/},
+metadatos en \code{catalog/} y documentación en \code{docs/}. En \code{CMakeLists.txt} solo se
+agregaron la biblioteca \code{minidb\_semantic}, el ejecutable \code{sql\_semantic} y la prueba
+\code{semantic\_test}.
+
+\input{../terminales/arbol}
+
+\subsection{Compilación y ejecución}
+
+\begin{lstlisting}[style=plano]
+cmake -S . -B build -G Ninja && cmake --build build -j
+./build/sql_semantic -e "SELECT * FROM estudiantes WHERE nota > 15;"
+./build/sql_semantic -c semantic_analyzer/catalog/esquema.csv consulta.sql
+./build/sql_semantic --catalogo               # tabla de simbolos
+./build/sql_semantic --ast-sin-decorar -e "SELECT * FROM cursos;"
+./build/sql_semantic --dup=warn -e "SELECT nombre, nombre FROM cursos;"
+./semantic_analyzer/scripts/demo_semantic.sh build
+ctest --test-dir build --output-on-failure    # lexer, parser y semantico
+\end{lstlisting}
+
+\input{../terminales/compilar}
+
+Código de salida de \code{sql\_semantic}: \code{0} válida, \code{1} error léxico o sintáctico,
+\code{3} error semántico, \code{2} uso incorrecto, error de lectura o catálogo inválido.
+
+% ================================================================== 9
+\section{Conclusiones}
+
+\begin{itemize}
+  \item La tabla de símbolos con dos niveles de \code{unordered\_map} resuelve tablas y columnas en
+        $O(1)$ promedio, y el \code{vector} ordinal permite expandir \code{SELECT *} respetando el
+        orden del esquema.
+  \item Ejecutar el SDT sobre la derivación que ya entregaba el parser LL(1) permitió construir el
+        AST sin modificar el lexer ni el parser; sus pruebas siguen pasando sin cambios.
+  \item Los atributos heredados de \NT{CondRest} y \NT{AndRest} recuperan la asociatividad por la
+        izquierda que se pierde al eliminar la recursión izquierda; la precedencia de \code{AND}
+        sobre \code{OR} sale de la propia gramática.
+  \item El patrón Visitor separó el análisis semántico de la impresión del árbol. Resolver el
+        \code{FROM} primero fija el alcance de todos los identificadores.
+  \item La promoción \code{INT}$\to$\code{FLOAT} queda explícita en el AST como \code{CastNode}, lo
+        que servirá a la etapa de generación de planes de ejecución.
+  \item Marcar los nodos fallidos con \code{kError} permite informar todos los errores en una pasada
+        sin errores en cascada, cada uno con código, causa y posición heredada del token.
+  \item Limitaciones de esta etapa: una sola tabla en el \code{FROM}, sin alias, sin \code{NULL} y
+        sin paréntesis en las condiciones; son extensiones naturales para la siguiente fase.
+\end{itemize}
+
+\section*{Referencias}
+\addcontentsline{toc}{section}{Referencias}
+
+\begin{enumerate}[label={[\arabic*]}]
+  \item A.~V. Aho, M.~S. Lam, R.~Sethi y J.~D. Ullman. \emph{Compilers: Principles, Techniques, and
+        Tools}, 2.\textsuperscript{a} ed. Addison-Wesley, 2006. Cap.~5: traducción dirigida por la
+        sintaxis; cap.~6: comprobación de tipos.
+  \item E.~Gamma, R.~Helm, R.~Johnson y J.~Vlissides. \emph{Design Patterns: Elements of Reusable
+        Object-Oriented Software}. Addison-Wesley, 1994. Patrón Visitor.
+  \item A.~Silberschatz, H.~F. Korth y S.~Sudarshan. \emph{Database System Concepts},
+        7.\textsuperscript{a} ed. McGraw-Hill, 2019. Cap.~15: procesamiento de consultas.
+  \item Enunciado de la Práctica de Laboratorio 6, Estructuras de Datos Avanzadas, EPCC -- UNSA.
+\end{enumerate}
+
+\end{document}

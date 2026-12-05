@@ -873,3 +873,43 @@ operando → identificador | entero | decimal | 'cadena'
 ```
 
 `AND` tiene mayor precedencia que `OR`.
+
+## Fase 2 — Analizador semántico, tabla de símbolos y AST
+
+Tercera parte de la Fase 2 (Práctica 6): sobre los tokens del lexer y la derivación del parser LL(1) construye un **AST tipado** mediante un esquema de traducción dirigida por la sintaxis (SDT) y lo valida contra un **catálogo de metadatos** (tabla de símbolos con `std::unordered_map`, búsquedas O(1) promedio). Verifica existencia de tablas y columnas, expande `SELECT *`, detecta columnas duplicadas y comprueba tipos en el `WHERE` (promoción INT→FLOAT, AND/OR solo sobre BOOLEAN). Los errores semánticos se informan con código, causa, identificador, línea y columna. Si hay errores léxicos o sintácticos, el análisis semántico no se ejecuta.
+
+Todo está en [`semantic_analyzer/`](semantic_analyzer/): el SDT y los diagramas de clases en [`docs/SDT.md`](semantic_analyzer/docs/SDT.md), las reglas, la matriz de tipos y el catálogo de errores en [`docs/SEMANTICA.md`](semantic_analyzer/docs/SEMANTICA.md), y el esquema de prueba (3 tablas) en [`catalog/esquema.csv`](semantic_analyzer/catalog/esquema.csv). Se compila como la biblioteca `minidb_semantic`, que depende de `minidb_parser` y `minidb_lexer` sin modificarlos.
+
+### Ejecutar
+
+```bash
+./build/sql_semantic -e "SELECT nombre FROM estudiantes WHERE edad >= 18 AND nota > 15;"
+./build/sql_semantic -c semantic_analyzer/catalog/esquema.csv semantic_analyzer/consultas/invalida_multiple.sql
+./build/sql_semantic --catalogo                     # muestra la tabla de símbolos
+./build/sql_semantic --ast-sin-decorar -e "SELECT * FROM cursos;"
+./build/sql_semantic --dup=warn -e "SELECT nombre, nombre FROM cursos;"
+./semantic_analyzer/scripts/demo_semantic.sh        # escenarios de la sección 6 del enunciado
+```
+
+Código de salida: `0` válida, `1` error léxico o sintáctico, `3` error semántico, `2` uso, lectura o catálogo inválido.
+
+```text
+$ ./build/sql_semantic -e "SELECT * FROM estudiantes WHERE edad = 'veinte';"
+[1] Analisis lexico ........ OK (10 tokens)
+[2] Analisis sintactico .... OK (LL(1), 11 producciones: R1 R2 R6 R8 R11 R14 R15 R19 R18 R13 R10)
+[3] Construccion del AST ... OK (SDT)
+[4] Analisis semantico ..... ERROR (1)
+  [1:38] error SEM-04 tipos incompatibles: no se puede comparar INT con VARCHAR en "edad = 'veinte'"
+      SELECT * FROM estudiantes WHERE edad = 'veinte';
+                                           ^
+
+RESULTADO: RECHAZADA (error semantico)
+```
+
+### Pruebas
+
+```bash
+./build/semantic_test        # 41 pruebas: catálogo, SDT/AST, consultas válidas, errores de entidad, duplicados, tipos e integración
+```
+
+Informe: [`semantic_analyzer/Informe_Lab6_Analizador_Semantico.pdf`](semantic_analyzer/Informe_Lab6_Analizador_Semantico.pdf) (fuente LaTeX en `semantic_analyzer/docs/informe/`; las capturas se regeneran con `python3 semantic_analyzer/docs/gen_terminales.py build`).

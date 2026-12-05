@@ -1,0 +1,239 @@
+#include "minidb/semantic/ast_builder.hpp"
+
+#include <charconv>
+#include <cstdlib>
+#include <stdexcept>
+
+#include "minidb/semantic/text_util.hpp"
+
+namespace minidb::semantic {
+
+namespace {
+
+// Error interno: la derivacion no corresponde a los tokens. Solo ocurre si se
+// llama al constructor con datos que el parser no acepto.
+class TranslationError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+// Quita las comillas de un literal de texto y reduce '' a '.
+std::string UnquoteString(const std::string& lexeme) {
+    std::string out;
+    if (lexeme.size() < 2) {
+        return out;
+    }
+    for (std::size_t i = 1; i + 1 < lexeme.size(); ++i) {
+        out += lexeme[i];
+        if (lexeme[i] == '\'' && lexeme[i + 1] == '\'') {
+            ++i;
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+AstBuilder::AstBuilder(const std::vector<Token>& tokens, const std::vector<int>& derivation)
+    : tokens_(tokens), derivation_(derivation) {}
+
+BuildResult AstBuilder::Build() {
+    BuildResult result;
+    token_pos_ = 0;
+    rule_pos_ = 0;
+    try {
+        result.ast = Query();
+        if (rule_pos_ != derivation_.size()) {
+            throw TranslationError("sobran producciones en la derivacion");
+        }
+    } catch (const std::exception& e) {
+        result.ast.reset();
+        result.error = std::string("construccion del AST: ") + e.what();
+    }
+    return result;
+}
+
+int AstBuilder::Expand(NonTerminal lhs) {
+    if (rule_pos_ >= derivation_.size()) {
+        throw TranslationError("derivacion incompleta: falta expandir " +
+                               std::string(ToString(lhs)));
+    }
+    const int rule = derivation_[rule_pos_++];
+    if (GetProduction(rule).lhs != lhs) {
+        throw TranslationError("se esperaba una produccion de " + std::string(ToString(lhs)) +
+                               " y llego R" + std::to_string(rule));
+    }
+    return rule;
+}
+
+const Token& AstBuilder::Match(TokenType type) {
+    if (token_pos_ >= tokens_.size() || tokens_[token_pos_].type != type) {
+        throw TranslationError("se esperaba el terminal " + std::string(TerminalName(type)));
+    }
+    return tokens_[token_pos_++];
+}
+
+// R1  <Query> -> SELECT <SelList> FROM id <WhereOpt> ;
+//     Query.nodo = SelectStmt(SelList.lista, TableRef(id.lex), WhereOpt.nodo)
+std::unique_ptr<SelectStmtNode> AstBuilder::Query() {
+    Expand(NonTerminal::kQuery);
+    const Token& select = Match(TokenType::kKeywordSelect);
+    auto stmt = std::make_unique<SelectStmtNode>(PosOf(select));
+    SelList(*stmt);
+    Match(TokenType::kKeywordFrom);
+    const Token& table = Match(TokenType::kIdentifier);
+    stmt->SetFrom(std::make_unique<TableRefNode>(table.lexeme, PosOf(table)));
+    stmt->SetWhere(WhereOpt());
+    Match(TokenType::kSemicolon);
+    return stmt;
+}
+
+// R2  <SelList> -> *                 SelList.lista = [Star]
+// R3  <SelList> -> id <ColRest>      ColRest.her = [Column(id)]; SelList.lista = ColRest.sin
+void AstBuilder::SelList(SelectStmtNode& stmt) {
+    if (Expand(NonTerminal::kSelList) == 2) {
+        const Token& star = Match(TokenType::kAsterisk);
+        stmt.Projections().push_back(std::make_unique<StarNode>(PosOf(star)));
+        stmt.SetSelectAll(true);
+        return;
+    }
+    const Token& id = Match(TokenType::kIdentifier);
+    stmt.Projections().push_back(std::make_unique<ColumnNode>(id.lexeme, PosOf(id)));
+    ColRest(stmt.Projections());
+}
+
+// R4  <ColRest> -> , id <ColRest1>   ColRest1.her = ColRest.her ++ [Column(id)]
+// R5  <ColRest> -> ε                 ColRest.sin = ColRest.her
+void AstBuilder::ColRest(std::vector<std::unique_ptr<ExprNode>>& list) {
+    while (Expand(NonTerminal::kColRest) == 4) {  // recursion de cola -> iteracion
+        Match(TokenType::kComma);
+        const Token& id = Match(TokenType::kIdentifier);
+        list.push_back(std::make_unique<ColumnNode>(id.lexeme, PosOf(id)));
+    }
+}
+
+// R6  <WhereOpt> -> WHERE <Cond>     WhereOpt.nodo = Cond.nodo
+// R7  <WhereOpt> -> ε                WhereOpt.nodo = nulo
+std::unique_ptr<ExprNode> AstBuilder::WhereOpt() {
+    if (Expand(NonTerminal::kWhereOpt) == 7) {
+        return nullptr;
+    }
+    Match(TokenType::kKeywordWhere);
+    return Cond();
+}
+
+// R8  <Cond> -> <AndExpr> <CondRest> CondRest.her = AndExpr.nodo; Cond.nodo = CondRest.sin
+std::unique_ptr<ExprNode> AstBuilder::Cond() {
+    Expand(NonTerminal::kCond);
+    return CondRest(AndExpr());
+}
+
+// R9  <CondRest> -> OR <AndExpr> <CondRest1>
+//         CondRest1.her = Binary(OR, CondRest.her, AndExpr.nodo); CondRest.sin = CondRest1.sin
+// R10 <CondRest> -> ε                CondRest.sin = CondRest.her
+// El atributo heredado acumula el arbol a la izquierda: OR asocia por la izquierda.
+std::unique_ptr<ExprNode> AstBuilder::CondRest(std::unique_ptr<ExprNode> inherited) {
+    if (Expand(NonTerminal::kCondRest) == 10) {
+        return inherited;
+    }
+    const Token& op = Match(TokenType::kKeywordOr);
+    auto right = AndExpr();
+    auto node = std::make_unique<BinaryExprNode>(BinaryOp::kOr, std::move(inherited),
+                                                 std::move(right), PosOf(op));
+    return CondRest(std::move(node));
+}
+
+// R11 <AndExpr> -> <Comp> <AndRest>  AndRest.her = Comp.nodo; AndExpr.nodo = AndRest.sin
+std::unique_ptr<ExprNode> AstBuilder::AndExpr() {
+    Expand(NonTerminal::kAndExpr);
+    return AndRest(Comp());
+}
+
+// R12 <AndRest> -> AND <Comp> <AndRest1>
+//         AndRest1.her = Binary(AND, AndRest.her, Comp.nodo); AndRest.sin = AndRest1.sin
+// R13 <AndRest> -> ε                 AndRest.sin = AndRest.her
+std::unique_ptr<ExprNode> AstBuilder::AndRest(std::unique_ptr<ExprNode> inherited) {
+    if (Expand(NonTerminal::kAndRest) == 13) {
+        return inherited;
+    }
+    const Token& op = Match(TokenType::kKeywordAnd);
+    auto right = Comp();
+    auto node = std::make_unique<BinaryExprNode>(BinaryOp::kAnd, std::move(inherited),
+                                                 std::move(right), PosOf(op));
+    return AndRest(std::move(node));
+}
+
+// R14 <Comp> -> <Operand1> <RelOp> <Operand2>
+//         Comp.nodo = Binary(RelOp.op, Operand1.nodo, Operand2.nodo)   [pos = token del operador]
+std::unique_ptr<ExprNode> AstBuilder::Comp() {
+    Expand(NonTerminal::kComp);
+    auto left = Operand();
+    const SourcePos op_pos = PosOf(tokens_.at(token_pos_));
+    const BinaryOp op = RelOp();
+    auto right = Operand();
+    return std::make_unique<BinaryExprNode>(op, std::move(left), std::move(right), op_pos);
+}
+
+// R15 <Operand> -> id    Operand.nodo = Column(id.lex)  |  Literal(BOOLEAN) si id es TRUE/FALSE
+// R16 <Operand> -> int   Operand.nodo = Literal(INT,   valor(int.lex))
+// R17 <Operand> -> dec   Operand.nodo = Literal(FLOAT, valor(dec.lex))
+// R18 <Operand> -> str   Operand.nodo = Literal(VARCHAR, sin_comillas(str.lex))
+std::unique_ptr<ExprNode> AstBuilder::Operand() {
+    const int rule = Expand(NonTerminal::kOperand);
+    static constexpr TokenType kByRule[] = {TokenType::kIdentifier, TokenType::kIntegerLiteral,
+                                            TokenType::kDecimalLiteral, TokenType::kStringLiteral};
+    return MakeOperand(Match(kByRule[rule - 15]));
+}
+
+std::unique_ptr<ExprNode> AstBuilder::MakeOperand(const Token& token) {
+    const SourcePos pos = PosOf(token);
+    switch (token.type) {
+        case TokenType::kIdentifier: {
+            // El lexer de la Practica 4 no tiene TRUE/FALSE como palabras
+            // reservadas: se reconocen aqui y el catalogo prohibe esos nombres
+            // de columna, asi que no hay ambiguedad.
+            const std::string lower = ToLower(token.lexeme);
+            if (lower == "true" || lower == "false") {
+                return std::make_unique<LiteralNode>(DataType::kBoolean, ToUpper(token.lexeme),
+                                                     LiteralValue{lower == "true"}, pos);
+            }
+            return std::make_unique<ColumnNode>(token.lexeme, pos);
+        }
+        case TokenType::kIntegerLiteral: {
+            std::int64_t value = 0;
+            const char* begin = token.lexeme.data();
+            const char* end = begin + token.lexeme.size();
+            const auto [ptr, ec] = std::from_chars(begin, end, value);
+            if (ec != std::errc{} || ptr != end) {
+                value = INT64_MAX;  // fuera de rango: el analizador lo reporta
+            }
+            return std::make_unique<LiteralNode>(DataType::kInt, token.lexeme,
+                                                 LiteralValue{value}, pos);
+        }
+        case TokenType::kDecimalLiteral:
+            return std::make_unique<LiteralNode>(DataType::kFloat, token.lexeme,
+                                                 LiteralValue{std::strtod(token.lexeme.c_str(), nullptr)},
+                                                 pos);
+        case TokenType::kStringLiteral:
+            return std::make_unique<LiteralNode>(DataType::kVarchar, token.lexeme,
+                                                 LiteralValue{UnquoteString(token.lexeme)}, pos);
+        default:
+            throw TranslationError("operando inesperado");
+    }
+}
+
+// R19..R24 <RelOp> -> = | <> | < | > | <= | >=    RelOp.op = operador
+BinaryOp AstBuilder::RelOp() {
+    const int rule = Expand(NonTerminal::kRelOp);
+    static constexpr TokenType kTokens[] = {TokenType::kEqual,     TokenType::kNotEqual,
+                                            TokenType::kLess,      TokenType::kGreater,
+                                            TokenType::kLessEqual, TokenType::kGreaterEqual};
+    static constexpr BinaryOp kOps[] = {BinaryOp::kEqual,     BinaryOp::kNotEqual,
+                                        BinaryOp::kLess,      BinaryOp::kGreater,
+                                        BinaryOp::kLessEqual, BinaryOp::kGreaterEqual};
+    const auto index = static_cast<std::size_t>(rule - 19);
+    Match(kTokens[index]);
+    return kOps[index];
+}
+
+}  // namespace minidb::semantic

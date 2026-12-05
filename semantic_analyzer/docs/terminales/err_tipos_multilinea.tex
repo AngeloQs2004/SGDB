@@ -1,0 +1,14 @@
+\begin{terminal}
+\termln{\textcolor{termgreen}{\textbf{angel\_db}}\textcolor{termdim}{:}\textcolor{termblue}{\textbf{\textasciitilde}}\textcolor{termdim}{\$}~\textcolor{termfg}{\textbf{cat~semantic\_analyzer/consultas/invalida\_tipos.sql}}}
+\termln{\textcolor{termfg}{SELECT~*~FROM~estudiantes}}
+\termln{\textcolor{termfg}{WHERE~edad~\textgreater{}~18~AND}}
+\termln{\textcolor{termfg}{~~~~~~nombre~=~5~OR~nota~\textgreater{}~1;}}
+\termgap
+\termln{\textcolor{termgreen}{\textbf{angel\_db}}\textcolor{termdim}{:}\textcolor{termblue}{\textbf{\textasciitilde}}\textcolor{termdim}{\$}~\textcolor{termfg}{\textbf{./build/sql\_semantic~semantic\_analyzer/consultas/invalida\_tipos.sql}}}
+\termln{\textcolor{termfg}{[4]~Analisis~semantico~.....~}\textcolor{termerr}{\textbf{ERROR}}\textcolor{termdim}{~(1)}}
+\termln{~~\textcolor{termwarn}{\textbf{[3:14]}}~\textcolor{termerr}{\textbf{error~SEM\char45{}04~tipos~incompatibles}}\textcolor{termdim}{:~}\textcolor{termfg}{no~se~puede~comparar~VARCHAR~con~INT~en~\textquotedbl{}nombre~=~5\textquotedbl{}}}
+\termln{\textcolor{termdim}{~~~~~~~~~~~~nombre~=~5~OR~nota~\textgreater{}~1;}}
+\termln{~~~~~~~~~~~~~~~~~~~\textcolor{termerr}{\makebox[0.53em]{$\boldsymbol{\wedge}$}}}
+\termln{~}
+\termln{\textcolor{termerr}{\textbf{RESULTADO:~RECHAZADA~(error~semantico)}}}
+\end{terminal}
