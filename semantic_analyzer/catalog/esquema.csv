@@ -1,0 +1,27 @@
+# Catalogo del sistema (Tabla de Simbolos) - Practica 6
+# Formato:
+#   TABLE,<tabla>,<almacenamiento>
+#   COLUMN,<tabla>,<columna>,<tipo>[,PK][,NOT_NULL]
+# Tipos: INT, FLOAT, VARCHAR(n), BOOLEAN. El ordinal es el orden de aparicion.
+
+TABLE,estudiantes,data/estudiantes.tbl
+COLUMN,estudiantes,id,INT,PK
+COLUMN,estudiantes,nombre,VARCHAR(50),NOT_NULL
+COLUMN,estudiantes,edad,INT
+COLUMN,estudiantes,nota,FLOAT
+COLUMN,estudiantes,activo,BOOLEAN
+COLUMN,estudiantes,carrera,VARCHAR(40)
+
+TABLE,cursos,data/cursos.tbl
+COLUMN,cursos,codigo,VARCHAR(10),PK
+COLUMN,cursos,nombre,VARCHAR(60),NOT_NULL
+COLUMN,cursos,creditos,INT
+COLUMN,cursos,obligatorio,BOOLEAN
+
+TABLE,matriculas,data/matriculas.tbl
+COLUMN,matriculas,id,INT,PK
+COLUMN,matriculas,estudiante_id,INT,NOT_NULL
+COLUMN,matriculas,curso_codigo,VARCHAR(10),NOT_NULL
+COLUMN,matriculas,semestre,VARCHAR(7)
+COLUMN,matriculas,nota_final,FLOAT
+COLUMN,matriculas,aprobado,BOOLEAN

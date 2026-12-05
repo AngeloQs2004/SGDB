@@ -30,6 +30,8 @@ solo para las pruebas.
 - [Evaluación de rendimiento](#evaluación-de-rendimiento)
 - [Archivos en disco](#archivos-en-disco)
 - [Limitaciones](#limitaciones)
+- [Fase 2 — Analizador léxico](#fase-2--analizador-léxico-sql)
+- [Fase 2 — Analizador sintáctico LL(1)](#fase-2--analizador-sintáctico-ll1)
 
 El detalle técnico completo —offsets, invariantes y diagramas— está en
 [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -744,3 +746,170 @@ ctest --test-dir build -R BPlusTree --output-on-failure  # solo el B+ Tree (22 c
 Se usa el **grado mínimo `t`**: cada nodo no raíz tiene entre `t-1` y `2t-1` claves (un nodo interno, entre `t` y `2t` hijos) y se divide al llegar a `2t`.
 Por defecto `t = 16` (hasta 31 claves por nodo): da árboles de altura 3 con pocos miles de filas, lo que permite ver splits y crecimiento de altura en la demo.
 El límite físico es `t = 200` (`16 + 10·(2t-1) <= 4096` bytes); `BPlusTree::Create` rechaza grados mayores. Las pruebas usan `t = 2..8` para forzar splits frecuentes.
+
+## Fase 2 — Analizador léxico SQL
+
+Primera parte de la Fase 2: convierte el texto de una sentencia `SELECT` en una secuencia ordenada de tokens, cada uno con su tipo, su lexema y la línea y columna donde empieza. Detecta errores léxicos y los informa con su posición. No ejecuta la consulta ni comprueba que existan tablas o columnas: de eso se encarga el analizador sintáctico (siguiente etapa).
+
+El módulo es independiente del motor de almacenamiento: está en `include/minidb/lexer/` y `src/lexer/`, se compila como la biblioteca `minidb_lexer` y no usa `minidb_core`. La especificación completa de tokens y reglas está en [`docs/LEXER.md`](docs/LEXER.md).
+
+### Requisitos
+
+- Compilador C++20 (probado con GCC 16 en Linux)
+- CMake >= 3.20
+- GoogleTest (solo para las pruebas): `sudo apt install libgtest-dev` o `sudo pacman -S gtest`
+
+### Compilar
+
+```bash
+git checkout fase_2_advance
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j"$(nproc)"
+```
+
+### Ejecutar
+
+El programa `sql_lexer` lee la sentencia de un archivo, de la entrada estándar o de un texto dado con `-e`, e imprime una fila por token:
+
+```bash
+./build/sql_lexer -e "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;"
+./build/sql_lexer consulta.sql
+echo "SELECT * FROM t" | ./build/sql_lexer
+./scripts/demo_lexer.sh        # los siete escenarios de validación
+```
+
+Código de salida: `0` sin errores léxicos, `1` con errores léxicos, `2` por uso incorrecto o error de lectura.
+
+```text
+ LINEA  COL  TIPO             LEXEMA
+-------------------------------------------------
+     1    1  KEYWORD_SELECT   SELECT
+     1    8  IDENTIFIER       nombre
+     1   14  COMMA            ,
+     ...
+     1   49  GREATER_EQUAL    >=
+     1   52  INTEGER_LITERAL  18
+     1   54  SEMICOLON        ;
+     1   55  EOF              <EOF>
+```
+
+### Pruebas
+
+```bash
+ctest --test-dir build --output-on-failure                  # toda la suite
+./build/lexer_test                                          # solo el analizador léxico (49 pruebas)
+./build/lexer_test --gtest_filter='LexerScenarios.*'        # los siete escenarios del enunciado
+```
+
+Las pruebas cubren: sentencia válida, operadores compuestos, literales, palabras reservadas contra identificadores, espacios y saltos de línea, errores léxicos y casos límite.
+
+### Tokens reconocidos
+
+| Lexema | Token |
+|---|---|
+| `SELECT` `FROM` `WHERE` `AND` `OR` (sin distinguir mayúsculas) | `KEYWORD_SELECT` `KEYWORD_FROM` `KEYWORD_WHERE` `KEYWORD_AND` `KEYWORD_OR` |
+| nombres de tablas y columnas | `IDENTIFIER` |
+| `18` | `INTEGER_LITERAL` |
+| `3.14` | `DECIMAL_LITERAL` |
+| `'texto'` | `STRING_LITERAL` |
+| `=` | `EQUAL` |
+| `<>` `!=` | `NOT_EQUAL` |
+| `<` `>` `<=` `>=` | `LESS` `GREATER` `LESS_EQUAL` `GREATER_EQUAL` |
+| `,` `;` `*` | `COMMA` `SEMICOLON` `ASTERISK` |
+| fin de la entrada | `EOF` |
+
+### Reglas léxicas en breve
+
+- Las palabras reservadas no distinguen mayúsculas; los identificadores sí conservan las que escribió el usuario.
+- Se toma siempre el lexema más largo posible: `>=` es un solo token.
+- Los espacios, tabulaciones y saltos de línea se ignoran. Línea y columna empiezan en 1.
+- Un carácter no admitido, una cadena sin cerrar o un número mal formado (`12abc`, `3.`) se informan como error con su posición y no se clasifican como token; el análisis continúa.
+
+## Fase 2 — Analizador sintáctico LL(1)
+
+Segunda parte de la Fase 2: recibe los tokens del analizador léxico y valida que la sentencia cumpla la gramática del grupo con un analizador **predictivo LL(1) no recursivo** (pila explícita + tabla de parseo `M[A, a]`). Informa los errores con línea, columna, token encontrado y tokens esperados, y muestra la traza de la pila paso a paso.
+
+Todo está en [`parser_ll1/`](parser_ll1/): la gramática, FIRST/FOLLOW y la tabla en [`parser_ll1/docs/GRAMATICA.md`](parser_ll1/docs/GRAMATICA.md) y el diseño en [`parser_ll1/docs/PARSER.md`](parser_ll1/docs/PARSER.md). Se compila como la biblioteca `minidb_parser`, que solo depende de `minidb_lexer`.
+
+### Ejecutar
+
+```bash
+./build/sql_parser -e "SELECT nombre, edad FROM estudiantes WHERE edad >= 18;"   # con traza
+./build/sql_parser -q -e "SELECT nombre FROM ;"                                  # solo el resultado
+./parser_ll1/scripts/demo_parser.sh                                              # escenarios válidos e inválidos
+```
+
+Código de salida: `0` aceptada, `1` error léxico o sintáctico, `2` por uso incorrecto o error de lectura.
+
+```text
+$ ./build/sql_parser -e "SELECT * FROM t;"
+PASO | PILA                                    | ENTRADA              | ACCION
+------------------------------------------------------------------------------
+1    | $ <Query>                               | SELECT * FROM id ; $ | R1: <Query> -> SELECT <SelList> FROM id <WhereOpt> ;
+2    | $ ; <WhereOpt> id FROM <SelList> SELECT | SELECT * FROM id ; $ | match SELECT
+3    | $ ; <WhereOpt> id FROM <SelList>        | * FROM id ; $        | R2: <SelList> -> *
+4    | $ ; <WhereOpt> id FROM *                | * FROM id ; $        | match *
+5    | $ ; <WhereOpt> id FROM                  | FROM id ; $          | match FROM
+6    | $ ; <WhereOpt> id                       | id ; $               | match id
+7    | $ ; <WhereOpt>                          | ; $                  | R7: <WhereOpt> -> ε
+8    | $ ;                                     | ; $                  | match ;
+9    | $                                       | $                    | aceptar
+
+RESULTADO: ACEPTADA (9 pasos)
+```
+
+### Pruebas
+
+```bash
+./build/parser_test          # 38 pruebas: tabla, cobertura de las 24 reglas, consultas válidas, errores y traza
+```
+
+### Subconjunto SQL aceptado
+
+```
+SELECT ( * | col {, col} ) FROM tabla [ WHERE comp { (AND | OR) comp } ] ;
+comp → operando  (= | <> | < | > | <= | >=)  operando
+operando → identificador | entero | decimal | 'cadena'
+```
+
+`AND` tiene mayor precedencia que `OR`.
+
+## Fase 2 — Analizador semántico, tabla de símbolos y AST
+
+Tercera parte de la Fase 2 (Práctica 6): sobre los tokens del lexer y la derivación del parser LL(1) construye un **AST tipado** mediante un esquema de traducción dirigida por la sintaxis (SDT) y lo valida contra un **catálogo de metadatos** (tabla de símbolos con `std::unordered_map`, búsquedas O(1) promedio). Verifica existencia de tablas y columnas, expande `SELECT *`, detecta columnas duplicadas y comprueba tipos en el `WHERE` (promoción INT→FLOAT, AND/OR solo sobre BOOLEAN). Los errores semánticos se informan con código, causa, identificador, línea y columna. Si hay errores léxicos o sintácticos, el análisis semántico no se ejecuta.
+
+Todo está en [`semantic_analyzer/`](semantic_analyzer/): el SDT y los diagramas de clases en [`docs/SDT.md`](semantic_analyzer/docs/SDT.md), las reglas, la matriz de tipos y el catálogo de errores en [`docs/SEMANTICA.md`](semantic_analyzer/docs/SEMANTICA.md), y el esquema de prueba (3 tablas) en [`catalog/esquema.csv`](semantic_analyzer/catalog/esquema.csv). Se compila como la biblioteca `minidb_semantic`, que depende de `minidb_parser` y `minidb_lexer` sin modificarlos.
+
+### Ejecutar
+
+```bash
+./build/sql_semantic -e "SELECT nombre FROM estudiantes WHERE edad >= 18 AND nota > 15;"
+./build/sql_semantic -c semantic_analyzer/catalog/esquema.csv semantic_analyzer/consultas/invalida_multiple.sql
+./build/sql_semantic --catalogo                     # muestra la tabla de símbolos
+./build/sql_semantic --ast-sin-decorar -e "SELECT * FROM cursos;"
+./build/sql_semantic --dup=warn -e "SELECT nombre, nombre FROM cursos;"
+./semantic_analyzer/scripts/demo_semantic.sh        # escenarios de la sección 6 del enunciado
+```
+
+Código de salida: `0` válida, `1` error léxico o sintáctico, `3` error semántico, `2` uso, lectura o catálogo inválido.
+
+```text
+$ ./build/sql_semantic -e "SELECT * FROM estudiantes WHERE edad = 'veinte';"
+[1] Analisis lexico ........ OK (10 tokens)
+[2] Analisis sintactico .... OK (LL(1), 11 producciones: R1 R2 R6 R8 R11 R14 R15 R19 R18 R13 R10)
+[3] Construccion del AST ... OK (SDT)
+[4] Analisis semantico ..... ERROR (1)
+  [1:38] error SEM-04 tipos incompatibles: no se puede comparar INT con VARCHAR en "edad = 'veinte'"
+      SELECT * FROM estudiantes WHERE edad = 'veinte';
+                                           ^
+
+RESULTADO: RECHAZADA (error semantico)
+```
+
+### Pruebas
+
+```bash
+./build/semantic_test        # 41 pruebas: catálogo, SDT/AST, consultas válidas, errores de entidad, duplicados, tipos e integración
+```
+
+Informe: [`semantic_analyzer/Informe_Lab6_Analizador_Semantico.pdf`](semantic_analyzer/Informe_Lab6_Analizador_Semantico.pdf) (fuente LaTeX en `semantic_analyzer/docs/informe/`; las capturas se regeneran con `python3 semantic_analyzer/docs/gen_terminales.py build`).

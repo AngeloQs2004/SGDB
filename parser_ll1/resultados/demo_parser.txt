@@ -1,0 +1,77 @@
+
+==================================================================
+1. Valida simple
+Entrada: SELECT * FROM estudiantes;
+------------------------------------------------------------------
+PASO | PILA                                    | ENTRADA              | ACCION
+------------------------------------------------------------------------------
+1    | $ <Query>                               | SELECT * FROM id ; $ | R1: <Query> -> SELECT <SelList> FROM id <WhereOpt> ;
+2    | $ ; <WhereOpt> id FROM <SelList> SELECT | SELECT * FROM id ; $ | match SELECT
+3    | $ ; <WhereOpt> id FROM <SelList>        | * FROM id ; $        | R2: <SelList> -> *
+4    | $ ; <WhereOpt> id FROM *                | * FROM id ; $        | match *
+5    | $ ; <WhereOpt> id FROM                  | FROM id ; $          | match FROM
+6    | $ ; <WhereOpt> id                       | id ; $               | match id
+7    | $ ; <WhereOpt>                          | ; $                  | R7: <WhereOpt> -> ε
+8    | $ ;                                     | ; $                  | match ;
+9    | $                                       | $                    | aceptar
+
+RESULTADO: ACEPTADA (9 pasos)
+
+==================================================================
+2. Valida compleja: varias columnas, WHERE con AND y OR
+Entrada: SELECT nombre, edad FROM estudiantes WHERE edad >= 18 AND nombre <> 'Ana' OR nota > 15.5;
+------------------------------------------------------------------
+RESULTADO: ACEPTADA (45 pasos)
+
+==================================================================
+3. Error: palabras clave fuera de orden
+Entrada: SELECT * WHERE edad > 18 FROM estudiantes;
+------------------------------------------------------------------
+PASO | PILA                                    | ENTRADA                             | ACCION
+---------------------------------------------------------------------------------------------
+1    | $ <Query>                               | SELECT * WHERE id > int FROM id ; $ | R1: <Query> -> SELECT <SelList> FROM id <WhereOpt> ;
+2    | $ ; <WhereOpt> id FROM <SelList> SELECT | SELECT * WHERE id > int FROM id ; $ | match SELECT
+3    | $ ; <WhereOpt> id FROM <SelList>        | * WHERE id > int FROM id ; $        | R2: <SelList> -> *
+4    | $ ; <WhereOpt> id FROM *                | * WHERE id > int FROM id ; $        | match *
+5    | $ ; <WhereOpt> id FROM                  | WHERE id > int FROM id ; $          | error: se esperaba FROM
+
+error sintactico en linea 1, columna 10: se encontro 'WHERE'; se esperaba: FROM
+RESULTADO: RECHAZADA (error sintactico)
+
+==================================================================
+4. Error: falta el nombre de la tabla
+Entrada: SELECT nombre FROM ;
+------------------------------------------------------------------
+error sintactico en linea 1, columna 20: se encontro ';'; se esperaba: id
+RESULTADO: RECHAZADA (error sintactico)
+
+==================================================================
+5. Error: falta el delimitador final
+Entrada: SELECT nombre FROM estudiantes
+------------------------------------------------------------------
+error sintactico en linea 1, columna 31: se encontro fin de entrada; se esperaba: WHERE, ;
+RESULTADO: RECHAZADA (error sintactico)
+
+==================================================================
+6. Error: expresion mal formada (operador sin operando)
+Entrada: SELECT * FROM t WHERE edad >= ;
+------------------------------------------------------------------
+error sintactico en linea 1, columna 31: se encontro ';'; se esperaba: id, int, dec, str
+RESULTADO: RECHAZADA (error sintactico)
+
+==================================================================
+7. Error: lista de columnas con coma sobrante
+Entrada: SELECT nombre, FROM estudiantes;
+------------------------------------------------------------------
+error sintactico en linea 1, columna 16: se encontro 'FROM'; se esperaba: id
+RESULTADO: RECHAZADA (error sintactico)
+
+==================================================================
+8. Error lexico: no llega al parser
+Entrada: SELECT nombre # FROM t;
+------------------------------------------------------------------
+Errores lexicos (1):
+  [1:15] Caracter no admitido: '#'
+
+RESULTADO: RECHAZADA (error lexico)
+

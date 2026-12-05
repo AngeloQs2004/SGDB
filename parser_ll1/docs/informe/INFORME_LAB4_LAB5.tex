@@ -1,0 +1,618 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{booktabs,array,tabularx,longtable}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[most]{tcolorbox}
+\usepackage[scaled=0.88]{FiraMono}
+\usepackage{upquote}
+\input{../terminal_estilo.tex}
+
+\definecolor{codebg}{RGB}{245,245,247}
+\definecolor{codeframe}{RGB}{200,200,210}
+
+\lstset{
+  language=C++,
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{codeframe},
+  breaklines=true, columns=fullflexible, keepspaces=true,
+  showstringspaces=false, xleftmargin=4pt, xrightmargin=4pt,
+  keywordstyle=\color[HTML]{1D4ED8}\bfseries,
+  commentstyle=\color[HTML]{15803D}\itshape,
+  stringstyle=\color[HTML]{B45309},
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+           {ε}{{$\varepsilon$}}1 {→}{{$\rightarrow$}}1
+}
+\lstdefinestyle{salida}{language={},basicstyle=\ttfamily\scriptsize,backgroundcolor=\color{white}}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\NT}[1]{\ensuremath{\langle\mathit{#1}\rangle}}
+\newcommand{\eps}{\ensuremath{\varepsilon}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Angel\_DB --- Laboratorios 4 y 5}
+\rhead{Analizador léxico y sintáctico LL(1)}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\section}{\Large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
+\setlist{itemsep=2pt,topsep=4pt}
+
+\begin{document}
+
+% ------------------------------------------------------------------ carátula
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+\vspace*{0.3cm}
+\hrule\vspace{0.35cm}
+{\large \textbf{UNIVERSIDAD NACIONAL DE SAN AGUSTÍN DE AREQUIPA}}\\[0.25cm]
+{\normalsize \textbf{FACULTAD DE INGENIERÍA DE PRODUCCIÓN Y SERVICIOS}}\\[0.35cm]
+\hrule
+\vspace{0.8cm}
+{\large \textbf{ESCUELA PROFESIONAL DE CIENCIA DE LA COMPUTACIÓN}}
+\vspace{1.2cm}
+
+\includegraphics[width=4cm]{Escudo_UNSA.png}
+\vspace{1.2cm}
+
+{\fontsize{10pt}{18pt}\selectfont \textbf{ANGEL\_DB: ANALIZADOR LÉXICO Y ANALIZADOR SINTÁCTICO LL(1)}}\\[0.15cm]
+{\fontsize{10pt}{18pt}\selectfont \textbf{FASE 2 --- PRÁCTICAS DE LABORATORIO 4 Y 5}}
+\vspace{1cm}
+
+\begin{tabular}{rl}
+\textbf{Asignatura:} & Estructuras de Datos Avanzadas \\
+\end{tabular}
+\vspace{0.8cm}
+
+{\large \textbf{Estudiantes}}\\[0.35cm]
+\begin{tabular}{l}
+Condori Pallardel, Emilio Alejandro \\[0.15cm]
+Gama Llicahua, Fernando Antonio \\[0.15cm]
+Quispe Suarez, Angelo Josue \\
+\end{tabular}
+\vfill
+{\large \textbf{Perú -- Arequipa}}\\[0.2cm]
+{\large \textbf{2026}}
+\end{center}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ================================================================== 1
+\section{Introducción}
+
+La Fase~2 de Angel\_DB consiste en que el sistema entienda una sentencia \code{SELECT} escrita
+como texto. Se hizo en dos laboratorios que funcionan como una cadena:
+
+\begin{center}
+\begin{tikzpicture}[node distance=1.5cm, box/.style={draw, rounded corners, align=center,
+  minimum height=1cm, inner sep=6pt, fill=codebg}, >=Stealth]
+\node[box] (txt) {Texto SQL\\\footnotesize\code{"SELECT a FROM t;"}};
+\node[box, right=of txt] (lex) {\textbf{Lexer}\\\footnotesize Laboratorio 4};
+\node[box, right=of lex] (par) {\textbf{Parser LL(1)}\\\footnotesize Laboratorio 5};
+\node[box, right=of par] (res) {Aceptada /\\Rechazada};
+\draw[->] (txt) -- (lex);
+\draw[->] (lex) -- node[above]{\footnotesize tokens} (par);
+\draw[->] (par) -- (res);
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{Laboratorio 4 (analizador léxico):} convertir el texto en una lista ordenada de
+        \emph{tokens}, cada uno con su tipo, lexema, línea y columna, e informar los errores léxicos.
+  \item \textbf{Laboratorio 5 (analizador sintáctico):} recibir esa lista y decidir si cumple
+        la gramática del grupo, con un analizador \emph{predictivo LL(1) no recursivo} que use una
+        pila explícita y una tabla de parseo.
+\end{itemize}
+
+Este informe repasa qué pedía cada laboratorio, qué implementamos y qué partes del código lo
+resuelven. No mostramos todo el código, solo las estructuras principales y la idea de cada una.
+
+\subsection*{Qué pedían los laboratorios y dónde está}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{6.4cm}X@{}}
+\toprule
+\textbf{Requisito} & \textbf{Dónde se cumple} \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Laboratorio 4 --- Analizador léxico}}\\
+Clasificar palabras reservadas, identificadores, literales, operadores y puntuación &
+  \code{TokenType}, \code{Lexer::Tokenize()} \\
+Posición (línea, columna) de cada token & \code{struct Token} \\
+Reportar errores léxicos sin detenerse & \code{LexicalError}, \code{LexResult} \\
+Salida lista para el sintáctico & \code{LexResult::tokens} (siempre termina en \code{EOF}) \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Laboratorio 5 --- Analizador sintáctico LL(1)}}\\
+Gramática sin recursión izquierda, factorizada y LL(1) & \code{parser\_ll1/docs/GRAMATICA.md}, sección~\ref{sec:gramatica} \\
+FIRST y FOLLOW & Sección~\ref{sec:first} \\
+Tabla $M[A,a]$ en C++ & \code{ParseTable} (arreglo bidimensional) \\
+Motor con pila explícita & \code{Parser::Parse()} \\
+Errores con línea, columna, token y esperados & \code{SyntaxError} \\
+Traza paso a paso (pila, entrada, acción) & \code{TraceStep}, \code{FormatTrace()} \\
+Integración con el lexer sin modificarlo & \code{sql\_parser}: \code{Lexer} $\rightarrow$ \code{Parser} \\
+No colapsar ante entradas inválidas & \code{Parse()} nunca lanza excepciones \\
+Pruebas y carpeta \code{/parser\_ll1} & \code{parser\_ll1/tests/parser\_test.cpp} (38 pruebas) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ================================================================== 2
+\section{Laboratorio 4: analizador léxico}
+
+\subsection{Idea}
+
+El lexer recorre la entrada de izquierda a derecha, un carácter a la vez. En cada posición se
+salta los espacios y \textbf{decide por el primer carácter} qué tipo de token empieza ahí:
+una letra abre una palabra, un dígito un número, una comilla una cadena, y \code{=}, \code{<},
+\code{>} o \code{!} un operador. Siempre toma el lexema más largo posible, así que \code{>=} es un
+solo token y no \code{>} seguido de \code{=}.
+
+Las palabras se leen completas y después se buscan en la tabla de palabras reservadas, sin
+distinguir mayúsculas. Si no están ahí, son identificadores. Por eso \code{selection} sigue siendo
+un identificador aunque empiece con \code{select}.
+
+Cuando encuentra un error (un carácter no admitido, una cadena sin cerrar o un número mal formado
+como \code{12abc}), lo registra con su posición y \textbf{sigue analizando}. Así una sola pasada
+informa todos los problemas.
+
+\subsection{Estructuras}
+
+\begin{lstlisting}
+enum class TokenType {
+    kKeywordSelect, kKeywordFrom, kKeywordWhere, kKeywordAnd, kKeywordOr,
+    kIdentifier, kIntegerLiteral, kDecimalLiteral, kStringLiteral,
+    kEqual, kNotEqual, kLess, kGreater, kLessEqual, kGreaterEqual,
+    kComma, kSemicolon, kAsterisk,
+    kEndOfInput,                       // EOF: luego sera el '$' del parser
+};
+
+struct Token {
+    TokenType type;
+    std::string lexeme;
+    std::size_t line, column;          // desde 1
+};
+
+struct LexResult {
+    std::vector<Token> tokens;         // en orden, siempre termina en EOF
+    std::vector<LexicalError> errors;
+    bool Ok() const { return errors.empty(); }
+};
+\end{lstlisting}
+
+\code{LexResult} es la \textbf{interfaz entre los dos laboratorios}: el vector \code{tokens}
+es justo lo que recibe el parser.
+
+\subsection{Núcleo: la decisión por el primer carácter}
+
+\begin{lstlisting}
+LexResult Lexer::Tokenize() {
+    while (true) {
+        SkipWhitespace();
+        if (AtEnd()) break;
+        const char c = Peek();
+        if (IsWordStart(c))      tokens.push_back(ScanWord());   // keyword o id
+        else if (IsDigit(c))     ScanNumber();                   // int o decimal
+        else if (c == '\'')      ScanString();
+        else if (c == '=' || c == '<' || c == '>' || c == '!') ScanOperator();
+        else if (c == ',')       tokens.push_back(ScanPunctuation(kComma));
+        ...
+        else                     ReportUnexpectedCharacter(line_, column_);
+    }
+    tokens.push_back(Token{kEndOfInput, "", line_, column_});
+}
+\end{lstlisting}
+
+Ejecución real del lexer (los colores distinguen palabras reservadas, identificadores,
+operadores, literales y puntuación):
+
+\input{../terminales/lexer_valida}
+
+El lexer no decide si la sentencia tiene sentido: \code{SELECT FROM} produce tokens válidos
+sin error. Esa decisión le toca al parser.
+
+% ================================================================== 3
+\section{Laboratorio 5: diseño de la gramática LL(1)}
+\label{sec:gramatica}
+
+\subsection{Gramática}
+
+El laboratorio pedía como mínimo: \code{SELECT} con \code{*} o una lista de columnas,
+\code{FROM} con la tabla, un \code{WHERE} opcional con comparaciones y \code{AND}/\code{OR}, y
+el \code{;} final. Los terminales son los mismos tokens del lexer (\code{id} es
+\code{IDENTIFIER}, \code{int}/\code{dec}/\code{str} son los literales y \code{\$} es \code{EOF}).
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{rl}
+\toprule
+\# & Producción\\
+\midrule
+1 & \NT{Query} $\to$ \code{SELECT} \NT{SelList} \code{FROM} \code{id} \NT{WhereOpt} \code{;}\\
+2, 3 & \NT{SelList} $\to$ \code{*} \;$\mid$\; \code{id} \NT{ColRest}\\
+4, 5 & \NT{ColRest} $\to$ \code{,} \code{id} \NT{ColRest} \;$\mid$\; \eps\\
+6, 7 & \NT{WhereOpt} $\to$ \code{WHERE} \NT{Cond} \;$\mid$\; \eps\\
+8 & \NT{Cond} $\to$ \NT{AndExpr} \NT{CondRest}\\
+9, 10 & \NT{CondRest} $\to$ \code{OR} \NT{AndExpr} \NT{CondRest} \;$\mid$\; \eps\\
+11 & \NT{AndExpr} $\to$ \NT{Comp} \NT{AndRest}\\
+12, 13 & \NT{AndRest} $\to$ \code{AND} \NT{Comp} \NT{AndRest} \;$\mid$\; \eps\\
+14 & \NT{Comp} $\to$ \NT{Operand} \NT{RelOp} \NT{Operand}\\
+15--18 & \NT{Operand} $\to$ \code{id} $\mid$ \code{int} $\mid$ \code{dec} $\mid$ \code{str}\\
+19--24 & \NT{RelOp} $\to$ \code{=} $\mid$ \code{<>} $\mid$ \code{<} $\mid$ \code{>} $\mid$ \code{<=} $\mid$ \code{>=}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Cómo se llegó a esta forma.} La forma natural de escribir una lista o una condición
+es recursiva por la izquierda, por ejemplo $\mathit{Cond} \to \mathit{Cond}\ \code{OR}\ \mathit{AndExpr}$.
+Un parser predictivo entraría en un bucle infinito con esa regla. Por eso aplicamos la
+transformación estándar $A \to A\alpha \mid \beta \;\Rightarrow\; A \to \beta A',\;
+A' \to \alpha A' \mid \eps$, que da los no terminales auxiliares \NT{ColRest}, \NT{CondRest} y
+\NT{AndRest}. Además, ninguna alternativa comparte prefijo con otra, así que la gramática ya
+está factorizada. Como \NT{Cond} se arma con bloques \NT{AndExpr}, \textbf{\code{AND} tiene más
+precedencia que \code{OR}}.
+
+\subsection{Conjuntos FIRST y FOLLOW}
+\label{sec:first}
+
+Sean $L=\{\code{id},\code{int},\code{dec},\code{str}\}$ los terminales con que puede empezar un
+operando y $R=\{\code{=},\code{<>},\code{<},\code{>},\code{<=},\code{>=}\}$ los operadores
+relacionales.
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{lll}
+\toprule
+No terminal & FIRST & FOLLOW\\
+\midrule
+\NT{Query}    & \{\code{SELECT}\}        & \{\code{\$}\}\\
+\NT{SelList}  & \{\code{*}, \code{id}\}  & \{\code{FROM}\}\\
+\NT{ColRest}  & \{\code{,}, \eps\}       & \{\code{FROM}\}\\
+\NT{WhereOpt} & \{\code{WHERE}, \eps\}   & \{\code{;}\}\\
+\NT{Cond}, \NT{AndExpr}, \NT{Comp}, \NT{Operand} & $L$ & ver abajo\\
+\NT{CondRest} & \{\code{OR}, \eps\}      & \{\code{;}\}\\
+\NT{AndRest}  & \{\code{AND}, \eps\}     & \{\code{OR}, \code{;}\}\\
+\NT{RelOp}    & $R$                      & $L$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent FOLLOW de los que empiezan con un operando:
+FOLLOW(\NT{Cond}) $=\{\code{;}\}$, FOLLOW(\NT{AndExpr}) $=\{\code{OR},\code{;}\}$,
+FOLLOW(\NT{Comp}) $=\{\code{AND},\code{OR},\code{;}\}$ y
+FOLLOW(\NT{Operand}) $= R \cup \{\code{AND},\code{OR},\code{;}\}$.
+
+\paragraph{Razonamiento.} FIRST es lo que puede aparecer al inicio de cada no terminal. Por
+ejemplo, \NT{Cond} empieza con \NT{AndExpr}, que empieza con \NT{Comp}, que empieza con
+\NT{Operand}, así que su FIRST es $L$. FOLLOW es lo que puede venir \emph{después} del no
+terminal. Por ejemplo, en la regla~1 a \NT{WhereOpt} le sigue \code{;}, y como \NT{CondRest}
+está al final de \NT{Cond}, que está al final de \NT{WhereOpt}, hereda ese \code{;}. FOLLOW
+importa para las reglas \eps: indica con qué token se elige ``no poner nada''.
+
+\paragraph{Comprobación LL(1).} Para cada no terminal con varias alternativas, los tokens que
+eligen cada una no se cruzan:
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+No terminal & Alternativa 1 & Alternativa 2 (\eps\ $\Rightarrow$ FOLLOW)\\
+\midrule
+\NT{SelList}  & \{\code{*}\}     & \{\code{id}\}\\
+\NT{ColRest}  & \{\code{,}\}     & \{\code{FROM}\}\\
+\NT{WhereOpt} & \{\code{WHERE}\} & \{\code{;}\}\\
+\NT{CondRest} & \{\code{OR}\}    & \{\code{;}\}\\
+\NT{AndRest}  & \{\code{AND}\}   & \{\code{OR}, \code{;}\}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\NT{Operand} y \NT{RelOp} usan un terminal distinto en cada alternativa. No hay conflictos, así
+que la gramática es LL(1).
+
+\subsection{Tabla de parseo $M[A,a]$}
+
+Cada celda dice qué producción aplicar con el no terminal $A$ en el tope de la pila y el token
+$a$ en la entrada. Una celda vacía es un error sintáctico. La columna $L$ representa las 4
+columnas reales de los operandos y $R$ las 6 de los operadores.
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{l*{11}{c}}
+\toprule
+ & \code{SELECT} & \code{FROM} & \code{WHERE} & \code{AND} & \code{OR} & \code{*} & \code{,} & \code{;} & $L$ & $R$ & \code{\$}\\
+\midrule
+\NT{Query}    & 1 &   &   &    &    &   &   &    &            &       & \\
+\NT{SelList}  &   &   &   &    &    & 2 &   &    & 3 (\code{id}) &    & \\
+\NT{ColRest}  &   & 5 &   &    &    &   & 4 &    &            &       & \\
+\NT{WhereOpt} &   &   & 6 &    &    &   &   & 7  &            &       & \\
+\NT{Cond}     &   &   &   &    &    &   &   &    & 8          &       & \\
+\NT{CondRest} &   &   &   &    & 9  &   &   & 10 &            &       & \\
+\NT{AndExpr}  &   &   &   &    &    &   &   &    & 11         &       & \\
+\NT{AndRest}  &   &   &   & 12 & 13 &   &   & 13 &            &       & \\
+\NT{Comp}     &   &   &   &    &    &   &   &    & 14         &       & \\
+\NT{Operand}  &   &   &   &    &    &   &   &    & 15--18     &       & \\
+\NT{RelOp}    &   &   &   &    &    &   &   &    &            & 19--24 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ================================================================== 4
+\section{Laboratorio 5: implementación del parser}
+
+El código está en \code{parser\_ll1/} y se compila como la biblioteca \code{minidb\_parser},
+que solo depende de \code{minidb\_lexer}.
+
+\subsection{Símbolos y producciones (\code{grammar.hpp})}
+
+En la pila conviven terminales y no terminales, así que se usa un \code{std::variant}. Los
+terminales \textbf{reutilizan el \code{TokenType} del lexer}; no se definió un tipo nuevo.
+
+\begin{lstlisting}
+enum class NonTerminal { kQuery, kSelList, kColRest, kWhereOpt, kCond,
+                         kCondRest, kAndExpr, kAndRest, kComp, kOperand, kRelOp };
+
+using Symbol = std::variant<TokenType, NonTerminal>;   // lo que va en la pila
+
+struct Production {            // A -> X1 X2 ... Xn   (rhs vacio = ε)
+    int id;
+    NonTerminal lhs;
+    std::vector<Symbol> rhs;
+};
+
+// Ejemplo: la regla 3
+{3, NT::kSelList, {T::kIdentifier, NT::kColRest}},
+\end{lstlisting}
+
+\subsection{La tabla como arreglo bidimensional (\code{parse\_table.hpp})}
+
+\begin{lstlisting}
+class ParseTable {
+public:
+    static constexpr int kError = 0;                     // celda vacia
+    int Get(NonTerminal nt, TokenType t) const;          // M[A, a]
+    std::vector<TokenType> Expected(NonTerminal nt) const;
+    std::size_t Conflicts() const;                       // 0 => LL(1)
+private:
+    std::array<std::array<int, 19>, 11> cells_{};        // 11 no terminales x 19 tokens
+};
+
+ParseTable::ParseTable() {
+    Set(NT::kQuery,    T::kKeywordSelect, 1);
+    Set(NT::kSelList,  T::kAsterisk,      2);
+    Set(NT::kSelList,  T::kIdentifier,    3);
+    Set(NT::kColRest,  T::kKeywordFrom,   5);   // ε, por FOLLOW(<ColRest>)
+    ...
+}
+\end{lstlisting}
+
+La fila y la columna se obtienen directamente del valor del \code{enum}, así que cada consulta a
+la tabla es $O(1)$. \code{Set()} cuenta un conflicto si intenta llenar una celda ya ocupada; una
+prueba verifica que \code{Conflicts()} sea~0. \code{Expected(A)} devuelve los terminales con celda
+no vacía en la fila de $A$, que es justamente ``lo que se esperaba'' cuando hay un error.
+
+\subsection{Motor con pila explícita (\code{Parser::Parse})}
+
+Es el algoritmo predictivo no recursivo: no hay funciones recursivas, solo un \code{while} sobre un
+\code{std::vector<Symbol>} que hace de pila.
+
+\begin{lstlisting}
+std::vector<Symbol> stack = {T::kEndOfInput, NT::kQuery};   // $ en el fondo
+std::size_t pos = 0;
+while (true) {
+    const Token& a = tokens_[pos];
+    const Symbol X = stack.back();
+    if (IsTerminal(X)) {
+        if (X != a.type)               return error(a, {X});          // se esperaba X
+        if (X == T::kEndOfInput)       return aceptar;
+        stack.pop_back(); ++pos;                                      // match
+    } else {
+        int rule = table.Get(X, a.type);
+        if (rule == ParseTable::kError) return error(a, table.Expected(X));
+        stack.pop_back();
+        for (simbolo s in rhs(rule) al reves) stack.push_back(s);     // expandir
+    }
+}
+\end{lstlisting}
+
+El lado derecho se apila \textbf{al revés} para que su primer símbolo quede en el tope, que es
+lo que produce la derivación por la izquierda. Cada vuelta del bucle guarda un \code{TraceStep}
+antes de actuar.
+
+\subsection{Errores y traza}
+
+\begin{lstlisting}
+struct SyntaxError {
+    std::string message;
+    std::size_t line, column;          // del token que fallo
+    Token found;
+    std::vector<TokenType> expected;
+};
+
+struct TraceStep { std::size_t step; std::string stack, input, action; };
+
+struct ParseResult {
+    bool accepted;
+    std::vector<SyntaxError> errors;
+    std::vector<TraceStep> trace;
+    std::vector<int> derivation;       // reglas aplicadas en orden
+};
+\end{lstlisting}
+
+Hay dos formas de error: el terminal del tope no coincide con el token, o la celda
+$M[A,a]$ está vacía. En los dos casos se construye el mensaje con la posición que ya traía el
+token del lexer, y \code{Parse()} \textbf{retorna} el resultado sin lanzar excepciones. Así una
+entrada inválida nunca hace caer el programa.
+
+\subsection{Integración con el lexer (\code{sql\_parser})}
+
+El ejecutable conecta las dos etapas sin modificar el lexer:
+
+\begin{lstlisting}
+const LexResult lex = Lexer(input).Tokenize();        // Laboratorio 4
+if (!lex.Ok()) { imprimir errores lexicos; return 1; }
+const ParseResult r = Parser(lex.tokens).Parse();     // Laboratorio 5
+imprimir FormatTrace(r.trace);
+return r.Ok() ? 0 : 1;
+\end{lstlisting}
+
+Si hay un error léxico, la sentencia se rechaza antes de llegar al parser:
+
+\input{../terminales/parser_lexico}
+
+% ================================================================== 5
+\section{Pruebas y resultados}
+
+\subsection{Traza completa de una consulta válida}
+
+Entrada: \code{SELECT nombre, edad FROM estudiantes WHERE edad >= 18;}
+(la pila se muestra con el fondo a la izquierda y el tope a la derecha).
+
+{\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}r>{\raggedright}p{4.6cm}>{\raggedright}p{4.4cm}>{\raggedright\arraybackslash}p{5.6cm}@{}}
+\toprule
+\textbf{Paso} & \textbf{Pila} & \textbf{Entrada} & \textbf{Acción}\\
+\midrule
+\endhead
+1 & \texttt{\$ <Query>} & \texttt{SELECT id , id FROM id WHERE id >= int ; \$} & \texttt{R1: <Query> $\rightarrow$ SELECT <SelList> FROM id <WhereOpt> ;} \\
+2 & \texttt{\$ ; <WhereOpt> id FROM <SelList> SELECT} & \texttt{SELECT id , id FROM id WHERE id >= int ; \$} & \texttt{match SELECT} \\
+3 & \texttt{\$ ; <WhereOpt> id FROM <SelList>} & \texttt{id , id FROM id WHERE id >= int ; \$} & \texttt{R3: <SelList> $\rightarrow$ id <ColRest>} \\
+4 & \texttt{\$ ; <WhereOpt> id FROM <ColRest> id} & \texttt{id , id FROM id WHERE id >= int ; \$} & \texttt{match id} \\
+5 & \texttt{\$ ; <WhereOpt> id FROM <ColRest>} & \texttt{, id FROM id WHERE id >= int ; \$} & \texttt{R4: <ColRest> $\rightarrow$ , id <ColRest>} \\
+6 & \texttt{\$ ; <WhereOpt> id FROM <ColRest> id ,} & \texttt{, id FROM id WHERE id >= int ; \$} & \texttt{match ,} \\
+7 & \texttt{\$ ; <WhereOpt> id FROM <ColRest> id} & \texttt{id FROM id WHERE id >= int ; \$} & \texttt{match id} \\
+8 & \texttt{\$ ; <WhereOpt> id FROM <ColRest>} & \texttt{FROM id WHERE id >= int ; \$} & \texttt{R5: <ColRest> $\rightarrow$ $\varepsilon$} \\
+9 & \texttt{\$ ; <WhereOpt> id FROM} & \texttt{FROM id WHERE id >= int ; \$} & \texttt{match FROM} \\
+10 & \texttt{\$ ; <WhereOpt> id} & \texttt{id WHERE id >= int ; \$} & \texttt{match id} \\
+11 & \texttt{\$ ; <WhereOpt>} & \texttt{WHERE id >= int ; \$} & \texttt{R6: <WhereOpt> $\rightarrow$ WHERE <Cond>} \\
+12 & \texttt{\$ ; <Cond> WHERE} & \texttt{WHERE id >= int ; \$} & \texttt{match WHERE} \\
+13 & \texttt{\$ ; <Cond>} & \texttt{id >= int ; \$} & \texttt{R8: <Cond> $\rightarrow$ <AndExpr> <CondRest>} \\
+14 & \texttt{\$ ; <CondRest> <AndExpr>} & \texttt{id >= int ; \$} & \texttt{R11: <AndExpr> $\rightarrow$ <Comp> <AndRest>} \\
+15 & \texttt{\$ ; <CondRest> <AndRest> <Comp>} & \texttt{id >= int ; \$} & \texttt{R14: <Comp> $\rightarrow$ <Operand> <RelOp> <Operand>} \\
+16 & \texttt{\$ ; <CondRest> <AndRest> <Operand> <RelOp> <Operand>} & \texttt{id >= int ; \$} & \texttt{R15: <Operand> $\rightarrow$ id} \\
+17 & \texttt{\$ ; <CondRest> <AndRest> <Operand> <RelOp> id} & \texttt{id >= int ; \$} & \texttt{match id} \\
+18 & \texttt{\$ ; <CondRest> <AndRest> <Operand> <RelOp>} & \texttt{>= int ; \$} & \texttt{R24: <RelOp> $\rightarrow$ >=} \\
+19 & \texttt{\$ ; <CondRest> <AndRest> <Operand> >=} & \texttt{>= int ; \$} & \texttt{match >=} \\
+20 & \texttt{\$ ; <CondRest> <AndRest> <Operand>} & \texttt{int ; \$} & \texttt{R16: <Operand> $\rightarrow$ int} \\
+21 & \texttt{\$ ; <CondRest> <AndRest> int} & \texttt{int ; \$} & \texttt{match int} \\
+22 & \texttt{\$ ; <CondRest> <AndRest>} & \texttt{; \$} & \texttt{R13: <AndRest> $\rightarrow$ $\varepsilon$} \\
+23 & \texttt{\$ ; <CondRest>} & \texttt{; \$} & \texttt{R10: <CondRest> $\rightarrow$ $\varepsilon$} \\
+24 & \texttt{\$ ;} & \texttt{; \$} & \texttt{match ;} \\
+25 & \texttt{\$} & \texttt{\$} & \texttt{aceptar} \\
+\bottomrule
+\end{longtable}
+}
+
+\noindent Resultado: \textbf{ACEPTADA} en 25 pasos. Se ve cómo \NT{ColRest} se expande una vez
+por la coma (paso~5) y luego se anula con \eps\ al ver \code{FROM} (paso~8), y cómo
+\NT{AndRest} y \NT{CondRest} se anulan al llegar a \code{;}.
+
+\subsection{La traza en consola}
+
+Así la imprime \code{sql\_parser} para \code{SELECT * FROM t WHERE a = 1;}. En la pila, los no
+terminales aparecen en violeta y los terminales en azul; en la acción, las expansiones van en
+amarillo y los \emph{match} en verde:
+
+\input{../terminales/parser_valida}
+
+\subsection{Detección de errores sintácticos}
+
+Salida de \code{parser\_ll1/scripts/demo\_parser.sh} y del ejecutable para los casos que pedía
+el laboratorio:
+
+\begin{center}
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{2.8cm}>{\raggedright}p{4.9cm}X@{}}
+\toprule
+\textbf{Caso} & \textbf{Entrada} & \textbf{Mensaje}\\
+\midrule
+Keywords fuera de orden & \code{SELECT * WHERE edad > 18 FROM estudiantes;} &
+  línea 1, col.~10: se encontró \code{'WHERE'}; se esperaba: \code{FROM}\\
+Keywords fuera de orden & \code{FROM t SELECT *;} &
+  línea 1, col.~1: se encontró \code{'FROM'}; se esperaba: \code{SELECT}\\
+Falta la tabla & \code{SELECT nombre FROM ;} &
+  línea 1, col.~20: se encontró \code{';'}; se esperaba: \code{id}\\
+Falta el \code{;} & \code{SELECT nombre FROM estudiantes} &
+  línea 1, col.~31: se encontró fin de entrada; se esperaba: \code{WHERE}, \code{;}\\
+Operador sin operando & \code{SELECT * FROM t WHERE edad >= ;} &
+  línea 1, col.~31: se encontró \code{';'}; se esperaba: \code{id, int, dec, str}\\
+Falta el operador & \code{SELECT * FROM t WHERE edad 18;} &
+  línea 1, col.~28: se encontró \code{int '18'}; se esperaba: \code{=, <>, <, >, <=, >=}\\
+Coma sobrante & \code{SELECT nombre, FROM estudiantes;} &
+  línea 1, col.~16: se encontró \code{'FROM'}; se esperaba: \code{id}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+En consola (con \code{-q}, sin traza):
+
+\input{../terminales/parser_errores}
+
+\noindent Con la traza activada, la ejecución termina en la fila que falló. Aquí el tope de la pila
+es \code{FROM}, pero llegó \code{WHERE}:
+
+\input{../terminales/parser_error_traza}
+
+\subsection{Pruebas automatizadas}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.3cm}r>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Grupo} & \textbf{Pruebas} & \textbf{Qué verifica}\\
+\midrule
+\code{LexerTest}, \code{LexerScenarios}, \code{LexerEdgeCases} & 49 & Laboratorio 4: tokens, literales, errores léxicos\\
+\code{GrammarTest}, \code{ParseTableTest} & 5 & 24 reglas, tabla sin conflictos, celdas y esperados\\
+\code{ParserValidTest} & 11 & Consultas simples y complejas, precedencia de \code{AND}, cobertura de las 24 reglas\\
+\code{ParserErrorTest} & 20 & Keywords fuera de orden, tokens omitidos, expresiones mal formadas, posición\\
+\code{ParserTraceTest} & 2 & Contenido y formato de la traza\\
+\midrule
+\textbf{Total} & \textbf{87} & \code{ctest}: 100\,\% aprobadas\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\input{../terminales/pruebas}
+
+% ================================================================== 6
+\section{Conclusiones}
+
+\begin{itemize}
+  \item Los dos laboratorios forman una sola cadena: el \code{vector<Token>} del lexer es
+        directamente la entrada del parser, y los terminales de la gramática son los mismos
+        \code{TokenType}. Por eso la integración no exigió cambiar el lexer.
+  \item Eliminar la recursión izquierda con los no terminales \code{Rest} fue lo que hizo posible
+        el análisis predictivo. Esa misma estructura fija la precedencia de \code{AND} sobre
+        \code{OR} sin reglas adicionales.
+  \item Con la tabla como arreglo bidimensional, cada decisión del parser es una consulta $O(1)$,
+        y los tokens esperados en un error salen de la misma tabla.
+  \item Como el lexer guarda línea y columna en cada token, los errores sintácticos señalan la
+        posición exacta sin trabajo extra.
+\end{itemize}
+
+\subsection*{Cómo ejecutarlo}
+
+\input{../terminales/comandos}
+
+\end{document}

@@ -1,0 +1,17 @@
+\begin{terminal}
+\termln{\textcolor{termgreen}{\textbf{angel\_db}}\textcolor{termdim}{:}\textcolor{termblue}{\textbf{\textasciitilde}}\textcolor{termdim}{\$}~\textcolor{termfg}{\textbf{./build/sql\_parser~\char45{}q~\char45{}e~\textquotedbl{}SELECT~*~FROM~t~WHERE~edad~\textgreater{}=~;\textquotedbl{}}}}
+\termln{\textcolor{termerr}{\textbf{error~sintactico~en~}}\textcolor{termwarn}{\textbf{linea~1,~columna~31}}\textcolor{termerr}{:~}\textcolor{termfg}{se~encontro~\textquotesingle{};\textquotesingle{};~se~esperaba:~id,~int,~dec,~str}}
+\termln{\textcolor{termerr}{\textbf{RESULTADO:~RECHAZADA~(error~sintactico)}}}
+\termgap
+\termln{\textcolor{termgreen}{\textbf{angel\_db}}\textcolor{termdim}{:}\textcolor{termblue}{\textbf{\textasciitilde}}\textcolor{termdim}{\$}~\textcolor{termfg}{\textbf{./build/sql\_parser~\char45{}q~\char45{}e~\textquotedbl{}SELECT~*~FROM~t~WHERE~edad~18;\textquotedbl{}}}}
+\termln{\textcolor{termerr}{\textbf{error~sintactico~en~}}\textcolor{termwarn}{\textbf{linea~1,~columna~28}}\textcolor{termerr}{:~}\textcolor{termfg}{se~encontro~int~\textquotesingle{}18\textquotesingle{};~se~esperaba:~=,~\textless{}\textgreater{},~\textless{},~\textgreater{},~\textless{}=,~\textgreater{}=}}
+\termln{\textcolor{termerr}{\textbf{RESULTADO:~RECHAZADA~(error~sintactico)}}}
+\termgap
+\termln{\textcolor{termgreen}{\textbf{angel\_db}}\textcolor{termdim}{:}\textcolor{termblue}{\textbf{\textasciitilde}}\textcolor{termdim}{\$}~\textcolor{termfg}{\textbf{./build/sql\_parser~\char45{}q~\char45{}e~\textquotedbl{}SELECT~*~FROM~t~WHERE~edad~\textgreater{}~18~AND;\textquotedbl{}}}}
+\termln{\textcolor{termerr}{\textbf{error~sintactico~en~}}\textcolor{termwarn}{\textbf{linea~1,~columna~36}}\textcolor{termerr}{:~}\textcolor{termfg}{se~encontro~\textquotesingle{};\textquotesingle{};~se~esperaba:~id,~int,~dec,~str}}
+\termln{\textcolor{termerr}{\textbf{RESULTADO:~RECHAZADA~(error~sintactico)}}}
+\termgap
+\termln{\textcolor{termgreen}{\textbf{angel\_db}}\textcolor{termdim}{:}\textcolor{termblue}{\textbf{\textasciitilde}}\textcolor{termdim}{\$}~\textcolor{termfg}{\textbf{./build/sql\_parser~\char45{}q~\char45{}e~\textquotedbl{}SELECT~nombre,~FROM~estudiantes;\textquotedbl{}}}}
+\termln{\textcolor{termerr}{\textbf{error~sintactico~en~}}\textcolor{termwarn}{\textbf{linea~1,~columna~16}}\textcolor{termerr}{:~}\textcolor{termfg}{se~encontro~\textquotesingle{}FROM\textquotesingle{};~se~esperaba:~id}}
+\termln{\textcolor{termerr}{\textbf{RESULTADO:~RECHAZADA~(error~sintactico)}}}
+\end{terminal}

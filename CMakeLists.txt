@@ -51,6 +51,53 @@ add_library(minidb_core
 target_include_directories(minidb_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(minidb_core PUBLIC minidb_warnings minidb_sanitizers)
 
+# El analizador lexico es independiente del motor de almacenamiento: no usa
+# minidb_core y se compila (y se prueba) por separado.
+add_library(minidb_lexer
+    src/lexer/token.cpp
+    src/lexer/keywords.cpp
+    src/lexer/lexer.cpp)
+
+target_include_directories(minidb_lexer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(minidb_lexer PUBLIC minidb_warnings minidb_sanitizers)
+
+# Programa de linea de comandos: sql_lexer [archivo | -e "sentencia"]
+add_executable(sql_lexer src/lexer/sql_lexer_main.cpp)
+target_link_libraries(sql_lexer PRIVATE minidb_lexer)
+
+# Analizador sintactico LL(1) (Practica 5). Vive en parser_ll1/ y solo depende
+# del analizador lexico.
+add_library(minidb_parser
+    parser_ll1/src/grammar.cpp
+    parser_ll1/src/parse_table.cpp
+    parser_ll1/src/parser.cpp)
+
+target_include_directories(minidb_parser PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/parser_ll1/include)
+target_link_libraries(minidb_parser PUBLIC minidb_lexer minidb_warnings minidb_sanitizers)
+
+# Programa de linea de comandos: sql_parser [-q] [archivo | -e "sentencia"]
+add_executable(sql_parser parser_ll1/src/sql_parser_main.cpp)
+target_link_libraries(sql_parser PRIVATE minidb_parser)
+
+# Analizador semantico, tabla de simbolos y AST (Practica 6). Vive en
+# semantic_analyzer/ y se apoya en el lexer y el parser LL(1) sin modificarlos.
+add_library(minidb_semantic
+    semantic_analyzer/src/text_util.cpp
+    semantic_analyzer/src/data_type.cpp
+    semantic_analyzer/src/catalog_manager.cpp
+    semantic_analyzer/src/ast.cpp
+    semantic_analyzer/src/ast_builder.cpp
+    semantic_analyzer/src/ast_printer.cpp
+    semantic_analyzer/src/semantic_analyzer.cpp
+    semantic_analyzer/src/pipeline.cpp)
+
+target_include_directories(minidb_semantic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/semantic_analyzer/include)
+target_link_libraries(minidb_semantic PUBLIC minidb_parser minidb_warnings minidb_sanitizers)
+
+# Programa de linea de comandos: sql_semantic [-c catalogo.csv] [archivo | -e "sentencia"]
+add_executable(sql_semantic semantic_analyzer/src/sql_semantic_main.cpp)
+target_link_libraries(sql_semantic PRIVATE minidb_semantic)
+
 # TODO: habilitar cuando se suban los fuentes que faltan (src/database, parser,
 # execution, vector, index/hash_index y src/btree_demo.cpp); hoy solo existe
 # src/main.cpp, que depende de minidb/database/database.hpp.
@@ -73,6 +120,22 @@ if(MINIDB_BUILD_TESTS)
         tests/table_page_test.cpp
         tests/table_heap_test.cpp
         tests/bplus_tree_test.cpp)
+
+    # Las pruebas del analizador lexico no necesitan el motor de almacenamiento:
+    # se enlazan solo contra minidb_lexer.
+    add_executable(lexer_test tests/lexer_test.cpp)
+    target_link_libraries(lexer_test PRIVATE minidb_lexer GTest::gtest_main)
+    gtest_discover_tests(lexer_test DISCOVERY_MODE PRE_TEST)
+
+    add_executable(parser_test parser_ll1/tests/parser_test.cpp)
+    target_link_libraries(parser_test PRIVATE minidb_parser GTest::gtest_main)
+    gtest_discover_tests(parser_test DISCOVERY_MODE PRE_TEST)
+
+    add_executable(semantic_test semantic_analyzer/tests/semantic_test.cpp)
+    target_link_libraries(semantic_test PRIVATE minidb_semantic GTest::gtest_main)
+    target_compile_definitions(semantic_test PRIVATE
+        MINIDB_CATALOG_CSV="${CMAKE_CURRENT_SOURCE_DIR}/semantic_analyzer/catalog/esquema.csv")
+    gtest_discover_tests(semantic_test DISCOVERY_MODE PRE_TEST)
 
     foreach(test_source IN LISTS MINIDB_TEST_SOURCES)
         get_filename_component(test_name ${test_source} NAME_WE)
