@@ -34,12 +34,16 @@ void WriteI32(std::span<std::byte> buffer, std::size_t offset, std::int32_t valu
 /// lay a float out.
 void WriteF32(std::span<std::byte> buffer, std::size_t offset, float value);
 
+/// Writes the IEEE 754 binary64 bit pattern of `value`, little-endian.
+void WriteF64(std::span<std::byte> buffer, std::size_t offset, double value);
+
 [[nodiscard]] std::uint8_t ReadU8(std::span<const std::byte> buffer, std::size_t offset);
 [[nodiscard]] std::uint16_t ReadU16(std::span<const std::byte> buffer, std::size_t offset);
 [[nodiscard]] std::uint32_t ReadU32(std::span<const std::byte> buffer, std::size_t offset);
 [[nodiscard]] std::uint64_t ReadU64(std::span<const std::byte> buffer, std::size_t offset);
 [[nodiscard]] std::int32_t ReadI32(std::span<const std::byte> buffer, std::size_t offset);
 [[nodiscard]] float ReadF32(std::span<const std::byte> buffer, std::size_t offset);
+[[nodiscard]] double ReadF64(std::span<const std::byte> buffer, std::size_t offset);
 
 /// A string is stored as a uint16 byte count followed by that many raw bytes.
 /// The length counts UTF-8 *bytes*, not characters, so 'Ciencia de la

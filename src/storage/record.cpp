@@ -37,6 +37,19 @@ void Record::Validate(const Schema& schema) const {
                              "' recibió un valor de coma flotante, que no es un tipo almacenable");
         }
 
+        if (column.type == ColumnType::kFloat) {
+            if (!std::holds_alternative<double>(values_[i])) {
+                throw QueryError("La columna '" + column.name + "' es FLOAT y recibió otro tipo");
+            }
+            continue;
+        }
+        if (column.type == ColumnType::kBoolean) {
+            if (!std::holds_alternative<bool>(values_[i])) {
+                throw QueryError("La columna '" + column.name + "' es BOOLEAN y recibió otro tipo");
+            }
+            continue;
+        }
+
         if (column.type == ColumnType::kInteger) {
             if (!std::holds_alternative<std::int32_t>(values_[i])) {
                 throw QueryError("La columna '" + column.name + "' es INT y recibió otro tipo");
@@ -84,6 +97,12 @@ std::size_t Record::SerializedSize(const Schema& schema) const {
             case ColumnType::kVarchar:
                 total += serialization::StringSize(std::get<std::string>(values_[i]));
                 break;
+            case ColumnType::kFloat:
+                total += sizeof(double);
+                break;
+            case ColumnType::kBoolean:
+                total += sizeof(std::uint8_t);
+                break;
         }
     }
     return total;
@@ -115,6 +134,15 @@ void Record::SerializeTo(const Schema& schema, std::span<std::byte> destination)
             case ColumnType::kVarchar:
                 offset += serialization::WriteString(destination, offset,
                                                     std::get<std::string>(values_[i]));
+                break;
+            case ColumnType::kFloat:
+                serialization::WriteF64(destination, offset, std::get<double>(values_[i]));
+                offset += sizeof(double);
+                break;
+            case ColumnType::kBoolean:
+                serialization::WriteU8(destination, offset,
+                                       std::get<bool>(values_[i]) ? std::uint8_t{1} : std::uint8_t{0});
+                offset += sizeof(std::uint8_t);
                 break;
         }
     }
@@ -153,6 +181,21 @@ Record Record::DeserializeFrom(const Schema& schema, std::span<const std::byte> 
                 std::size_t consumed = 0;
                 values.emplace_back(serialization::ReadString(source, offset, &consumed));
                 offset += consumed;
+                break;
+            }
+            case ColumnType::kFloat:
+                values.emplace_back(serialization::ReadF64(source, offset));
+                offset += sizeof(double);
+                break;
+            case ColumnType::kBoolean: {
+                const std::uint8_t byte = serialization::ReadU8(source, offset);
+                if (byte > 1) {
+                    throw StorageError("La columna '" + column.name +
+                                       "' es BOOLEAN pero en disco hay el byte " +
+                                       std::to_string(byte));
+                }
+                values.emplace_back(byte == 1);
+                offset += sizeof(std::uint8_t);
                 break;
             }
         }

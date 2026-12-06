@@ -60,10 +60,13 @@ Schema::Schema(std::vector<Column> columns) : columns_(std::move(columns)) {
     if (primary_keys != 1) {
         throw QueryError("La tabla debe declarar exactamente una PRIMARY KEY");
     }
-    // The hash index maps int32 keys to RecordIds, so the primary key must be
-    // an INT. Supporting string keys would mean a second index implementation.
-    if (columns_[primary_key_index_].type != ColumnType::kInteger) {
-        throw QueryError("La PRIMARY KEY debe ser de tipo INT");
+    // The B+ tree maps int32 keys to RecordIds, so only an INT primary key can
+    // be indexed. A VARCHAR key is accepted (the semantic catalog declares
+    // cursos.codigo that way) but such a table is always read by sequential
+    // scan. FLOAT, BOOLEAN and VECTOR keys make no sense and are rejected.
+    const ColumnType pk_type = columns_[primary_key_index_].type;
+    if (pk_type != ColumnType::kInteger && pk_type != ColumnType::kVarchar) {
+        throw QueryError("La PRIMARY KEY debe ser de tipo INT o VARCHAR");
     }
 
     // With INT and VARCHAR alone the bounds in constants.hpp already guaranteed
@@ -109,6 +112,12 @@ std::size_t Schema::MaxSerializedSize() const {
                 break;
             case ColumnType::kVarchar:
                 total += sizeof(std::uint16_t) + column.max_length;
+                break;
+            case ColumnType::kFloat:
+                total += sizeof(double);
+                break;
+            case ColumnType::kBoolean:
+                total += sizeof(std::uint8_t);
                 break;
         }
     }

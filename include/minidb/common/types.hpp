@@ -46,6 +46,13 @@ enum class ColumnType : std::uint8_t {
     /// declared dimension is stored in Column::max_length, as VARCHAR stores its
     /// byte limit there.
     kVector = 3,
+    /// IEEE 754 binary64, 8 bytes little-endian. Added for the execution engine:
+    /// the semantic catalog (Lab 06) declares FLOAT columns and the literals of a
+    /// WHERE clause are doubles, so storing binary32 would make `nota = 13.7`
+    /// compare a rounded float against an exact double.
+    kFloat = 4,
+    /// One byte, 0 or 1.
+    kBoolean = 5,
 };
 
 /// How the distance between two vectors is measured in a nearest neighbour query.

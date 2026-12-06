@@ -373,3 +373,110 @@ TEST_F(BufferPoolTest, MovedGuardUnpinsExactlyOnce) {
 
 }  // namespace
 }  // namespace minidb
+
+// ---------------------------------------------------------------------------
+// Concurrency (added for the multi-threaded server)
+// ---------------------------------------------------------------------------
+#include <atomic>
+#include <chrono>
+#include <thread>
+
+namespace minidb {
+namespace {
+
+TEST(BufferPoolConcurrencyTest, ManyReadersSeeTheCorrectBytesWhileEvicting) {
+    testing::TempDatabase temp("concurrent_readers");
+    DiskManager disk(temp.Path());
+    BufferPoolManager pool(disk, 8);  // far fewer frames than pages: forces eviction
+
+    constexpr int kPages = 64;
+    std::vector<PageId> ids;
+    for (int i = 0; i < kPages; ++i) {
+        PageId id = kInvalidPageId;
+        auto data = pool.NewPage(id);
+        data[16] = static_cast<std::byte>(i);
+        data[kPageSize - 1] = static_cast<std::byte>(i);
+        pool.UnpinPage(id, true);
+        ids.push_back(id);
+    }
+    pool.FlushAllPages();
+    pool.SetFetchTimeout(std::chrono::milliseconds(5000));
+
+    std::atomic<int> wrong{0};
+    std::atomic<int> errors{0};
+    std::vector<std::thread> threads;
+    for (int t = 0; t < 4; ++t) {
+        threads.emplace_back([&, t] {
+            for (int round = 0; round < 400; ++round) {
+                const int index = (round * 7 + t * 13) % kPages;
+                try {
+                    PageGuard guard = FetchGuarded(pool, ids[static_cast<std::size_t>(index)]);
+                    if (guard.Data()[16] != static_cast<std::byte>(index) ||
+                        guard.Data()[kPageSize - 1] != static_cast<std::byte>(index)) {
+                        ++wrong;
+                    }
+                } catch (const std::exception&) {
+                    ++errors;
+                }
+            }
+        });
+    }
+    for (auto& thread : threads) {
+        thread.join();
+    }
+    EXPECT_EQ(wrong.load(), 0);
+    EXPECT_EQ(errors.load(), 0);
+    EXPECT_TRUE(pool.AllPagesUnpinned());
+}
+
+TEST(BufferPoolConcurrencyTest, FetchWaitsForAFrameInsteadOfFailing) {
+    testing::TempDatabase temp("fetch_waits");
+    DiskManager disk(temp.Path());
+    BufferPoolManager pool(disk, 1);  // a single frame
+
+    PageId a = kInvalidPageId;
+    PageId b = kInvalidPageId;
+    (void)pool.NewPage(a);
+    pool.UnpinPage(a, true);
+    (void)pool.NewPage(b);
+    pool.UnpinPage(b, true);
+    pool.SetFetchTimeout(std::chrono::milliseconds(3000));
+
+    // The only frame is pinned by this thread; a second thread must wait for it.
+    PageGuard held = FetchGuarded(pool, a);
+    std::atomic<bool> done{false};
+    std::thread waiter([&] {
+        PageGuard other = FetchGuarded(pool, b);
+        done = true;
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_FALSE(done.load());
+    {
+        PageGuard release = std::move(held);  // unpin -> wakes the waiter
+    }
+    waiter.join();
+    EXPECT_TRUE(done.load());
+}
+
+TEST(BufferPoolConcurrencyTest, WaitIsBoundedSoItCannotDeadlock) {
+    testing::TempDatabase temp("fetch_timeout");
+    DiskManager disk(temp.Path());
+    BufferPoolManager pool(disk, 1);
+
+    PageId a = kInvalidPageId;
+    PageId b = kInvalidPageId;
+    (void)pool.NewPage(a);
+    pool.UnpinPage(a, true);
+    (void)pool.NewPage(b);
+    pool.UnpinPage(b, true);
+    pool.SetFetchTimeout(std::chrono::milliseconds(150));
+
+    PageGuard held = FetchGuarded(pool, a);  // never released during the wait
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_THROW((void)pool.FetchPage(b), StorageError);
+    const auto waited = std::chrono::steady_clock::now() - start;
+    EXPECT_GE(waited, std::chrono::milliseconds(100));
+}
+
+}  // namespace
+}  // namespace minidb

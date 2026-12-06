@@ -415,13 +415,53 @@ TEST(RecordTest, NegativeIntegersRoundTrip) {
     EXPECT_EQ(Record::DeserializeFrom(schema, bytes), row);
 }
 
-TEST(SchemaTest, RequiresExactlyOneIntegerPrimaryKey) {
+TEST(SchemaTest, RequiresExactlyOneIntegerOrVarcharPrimaryKey) {
     EXPECT_THROW(Schema({{"a", ColumnType::kInteger, 0, false}}), QueryError);
     EXPECT_THROW(Schema({{"a", ColumnType::kInteger, 0, true},
                          {"b", ColumnType::kInteger, 0, true}}),
                  QueryError);
-    EXPECT_THROW(Schema({{"a", ColumnType::kVarchar, 10, true}}), QueryError);
+    // Extended for the execution engine: the semantic catalog declares
+    // cursos.codigo VARCHAR(10) as its primary key.
+    EXPECT_NO_THROW(Schema({{"a", ColumnType::kVarchar, 10, true}}));
     EXPECT_NO_THROW(Schema({{"a", ColumnType::kInteger, 0, true}}));
+    // A FLOAT, BOOLEAN or VECTOR key can never be indexed.
+    EXPECT_THROW(Schema({{"a", ColumnType::kFloat, 0, true}}), QueryError);
+    EXPECT_THROW(Schema({{"a", ColumnType::kBoolean, 0, true}}), QueryError);
+}
+
+TEST(RecordTest, FloatAndBooleanRoundTripThroughDisk) {
+    const Schema schema({{"id", ColumnType::kInteger, 0, true},
+                         {"nota", ColumnType::kFloat, 0, false},
+                         {"activo", ColumnType::kBoolean, 0, false},
+                         {"nombre", ColumnType::kVarchar, 20, false}});
+    // 13.7 has no exact binary representation: it must survive as the same double.
+    const Record row({std::int32_t{7}, 13.7, true, std::string("Ana")});
+    row.Validate(schema);
+    EXPECT_EQ(row.SerializedSize(schema), 4u + 8u + 1u + 2u + 3u);
+
+    std::vector<std::byte> bytes(row.SerializedSize(schema));
+    row.SerializeTo(schema, bytes);
+    const Record back = Record::DeserializeFrom(schema, bytes);
+    EXPECT_EQ(back, row);
+    EXPECT_EQ(std::get<double>(back.GetValue(1)), 13.7);
+    EXPECT_EQ(std::get<bool>(back.GetValue(2)), true);
+}
+
+TEST(RecordTest, ValidateRejectsWrongTypeForFloatAndBoolean) {
+    const Schema schema({{"id", ColumnType::kInteger, 0, true},
+                         {"nota", ColumnType::kFloat, 0, false},
+                         {"activo", ColumnType::kBoolean, 0, false}});
+    EXPECT_THROW(Record({std::int32_t{1}, std::int32_t{3}, true}).Validate(schema), QueryError);
+    EXPECT_THROW(Record({std::int32_t{1}, 3.5, std::int32_t{1}}).Validate(schema), QueryError);
+    EXPECT_NO_THROW(Record({std::int32_t{1}, 3.5, false}).Validate(schema));
+}
+
+TEST(RecordTest, CorruptBooleanByteIsReportedNotTrusted) {
+    const Schema schema({{"id", ColumnType::kInteger, 0, true},
+                         {"activo", ColumnType::kBoolean, 0, false}});
+    std::vector<std::byte> bytes(5, std::byte{0});
+    bytes[4] = std::byte{7};
+    EXPECT_THROW((void)Record::DeserializeFrom(schema, bytes), StorageError);
 }
 
 TEST(SchemaTest, RejectsDuplicateColumnsIgnoringCase) {
