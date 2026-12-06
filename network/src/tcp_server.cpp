@@ -148,7 +148,7 @@ void TcpServer::AcceptOne() {
 
     const std::scoped_lock lock(workers_mutex_);
     std::size_t active = 0;
-    for (const auto& w : workers_) active += w->done ? 0 : 1;
+    for (const auto& w : workers_) active += w->done ? 0U : 1U;
     if (active >= config_.max_clients) {
         ++rejected_;
         (void)SendFrame(client.Get(),
@@ -172,7 +172,7 @@ ServerStats TcpServer::Stats() const {
     stats.queries_ok = ok_;
     stats.queries_failed = failed_;
     const std::scoped_lock lock(workers_mutex_);
-    for (const auto& w : workers_) stats.active_clients += w->done ? 0 : 1;
+    for (const auto& w : workers_) stats.active_clients += w->done ? 0U : 1U;
     return stats;
 }
 
@@ -270,8 +270,8 @@ std::string TcpServer::HandleRequest(const std::string& request, bool& close_aft
                 break;
             case semantic::Stage::kSyntax:
                 stage = "SINTACTICO";
-                for (const auto& e : pipeline.parse.errors)
-                    add("[" + std::to_string(e.line) + ":" + std::to_string(e.column) + "] " + e.message);
+                // El mensaje del parser ya incluye la linea y la columna.
+                for (const auto& e : pipeline.parse.errors) add(e.message);
                 break;
             case semantic::Stage::kTranslation:
                 stage = "SINTACTICO";

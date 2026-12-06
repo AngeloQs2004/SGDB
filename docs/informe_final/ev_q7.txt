@@ -1,0 +1,13 @@
++----+--------+
+| id | nombre |
++----+--------+
++----+--------+
+(0 filas)  ejecución: 3.245 ms | respuesta total: 3.549 ms | acceso: SeqScan
++----+--------------------------+
+| id | nombre                   |
++----+--------------------------+
+|  1 | Jose Quispe Castillo     |
+|  2 | Alejandra Paredes Mamani |
+|  3 | Paola Condori Mendoza    |
++----+--------------------------+
+(3 filas)  ejecución: 2.986 ms | respuesta total: 3.444 ms | acceso: SeqScan

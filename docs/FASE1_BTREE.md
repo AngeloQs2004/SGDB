@@ -15,12 +15,12 @@ Este complemento está diseñado para el trabajo **Motor de Base de Datos SQL �
 | Split | Hojas e internos; propagación recursiva y nueva raíz |
 | Bulk load | `BPlusTree::BulkLoad(...)`: construcción bottom-up (árbol vacío) o inserción verificada (árbol con datos) |
 | Control de capacidad | `2t-1` claves máx. por nodo; `Create` valida que quepa en 4096 bytes; `Validate()` comprueba mínimos |
-| Index Scan vs Full Scan | ejecutable `btree_demo` |
+| Index Scan vs Full Scan | `db_server`: ruta `IndexLookup(B+Tree)` frente a `SeqScan` (ver *Demo*) |
 | Pruebas | `tests/bplus_tree_test.cpp` (22 casos) |
 
 ## Diseño
 
-El árbol tiene una **página de cabecera persistente** que almacena `root_page_id`, grado mínimo `t`, número de entradas y número de splits. Esto permite cerrar y volver a abrir el índice conociendo únicamente su `header_page_id`, igual que el índice hash existente.
+El árbol tiene una **página de cabecera persistente** que almacena `root_page_id`, grado mínimo `t`, número de entradas y número de splits. Esto permite cerrar y volver a abrir el índice conociendo únicamente su `header_page_id`.
 
 ### Hoja
 
@@ -136,32 +136,39 @@ ctest --test-dir build --output-on-failure
 
 ## Demo
 
+En el Trabajo Final el índice lo usa el motor de ejecución: `db_populate` construye
+un B+ Tree (bulk load) sobre la clave primaria `INT` de `estudiantes` y `matriculas`
+dentro del mismo archivo `.tbl`, y el `db_server` lo consulta cuando el `WHERE` contiene `pk = <entero>` alcanzable solo a través de
+`AND`. Para comparar ambos caminos sobre la misma tabla (5 000 registros):
+
 ```bash
-./build/btree_demo data/btree_fase1.db 5000 200 --trace   # log de splits + comparativa
-./build/btree_demo data/btree_fase1.db 5000 200 --sweep   # tabla con 1.000 / 5.000 / 20.000 filas
-./build/btree_demo data/btree_fase1.db 5000 200 --degree=4
+./build/db_server -p 5432 &
+./build/db_client -p 5432
 ```
-
-Qué hace, en orden:
-
-1. Crea la tabla `demo(id INT PRIMARY KEY, nombre VARCHAR(30))` con N filas mediante SQL.
-2. **Inserción en tiempo real:** inserta las claves en orden aleatorio una a una; con `--trace` imprime cada split y cada crecimiento de altura.
-3. **Bulk load** de las mismas claves en un segundo árbol y compara nodos, altura, splits y tiempo.
-4. Comprueba `Validate()` en ambos árboles.
-5. **Index Scan vs Full Table Scan** con las mismas 200 claves aleatorias: tiempo, nodos visitados / registros examinados y `disk_reads` del Buffer Pool.
-
-Ejemplo de salida real (5.000 filas, `t=16`, build Debug; en Release el Full Scan es más rápido y el speedup baja a ≈80x, pero nodos visitados y registros examinados no cambian):
 
 ```text
-Insert uno a uno (aleat.)  t=16  entradas=5000  altura=3  nodos=238 (hojas=228)  splits=235  tiempo_us=99058  invariantes=OK
-Bulk load (bottom-up)      t=16  entradas=5000  altura=3  nodos=169 (hojas=162)  splits=0    tiempo_us=2612   invariantes=OK
+minidb> SELECT id, estudiante_id, curso_codigo FROM matriculas WHERE id = 4321;
++------+---------------+--------------+
+| id   | estudiante_id | curso_codigo |
++------+---------------+--------------+
+| 4321 |          1928 | C0643        |
++------+---------------+--------------+
+(1 fila)  ejecución: 0.044 ms | respuesta total: 0.450 ms | acceso: IndexLookup(B+Tree)
 
-B+ Tree        3147   600 nodos       474
-Full Scan    628929   486935 regs    1130
-Speedup en tiempo: 199.9x     Por consulta: 3.0 nodos vs 2434.7 registros
+minidb> SELECT id, estudiante_id, curso_codigo FROM matriculas WHERE id = 4321 OR id = 0;
++------+---------------+--------------+
+| id   | estudiante_id | curso_codigo |
++------+---------------+--------------+
+| 4321 |          1928 | C0643        |
++------+---------------+--------------+
+(1 fila)  ejecución: 4.612 ms | respuesta total: 4.995 ms | acceso: SeqScan
 ```
 
-> Nota metodológica: los tiempos dependen de la máquina y de la caché; la evidencia estable es **nodos visitados por consulta (= altura) frente a registros examinados (~n/2)**. Con tablas muy pequeñas (≈1.000 filas) el Full Scan cabe en el Buffer Pool y casi no hace lecturas de disco, por lo que el índice no gana en I/O; la ventaja de I/O aparece cuando la tabla excede el Buffer Pool (5.000 filas: 474 vs 1.130 lecturas; 20.000 filas: 576 vs 8.934).
+El resultado es el mismo, pero el índice visita `altura` nodos en lugar de leer las
+217 páginas de la tabla. Bajo un `OR` el índice no se usa porque perdería filas.
+`db_server --no-index` desactiva el índice para comparar toda la carga.
+
+> Nota metodológica: los tiempos dependen de la máquina y de la caché; la evidencia estable es **nodos visitados por consulta (= altura) frente a registros examinados**. Con tablas pequeñas el barrido cabe en el Buffer Pool y casi no hace lecturas de disco; la ventaja de I/O del índice aparece cuando la tabla excede el pool.
 
 ## Pruebas (`tests/bplus_tree_test.cpp`, 22 casos)
 
@@ -176,14 +183,15 @@ ctest --test-dir build -R BPlusTree --output-on-failure
 - **Bulk load:** distintos tamaños (1, `2t-1`, `2t`, `2t+1`, 100, 997) y grados con entrada desordenada; más compacto que insertar uno a uno; rechazo de duplicados/RIDs inválidos sin carga parcial; carga sobre árbol no vacío y entrada vacía; inserciones posteriores al bulk load.
 - **Persistencia:** cerrar y reabrir el árbol desde su `header_page_id`.
 
-## Archivos añadidos
+## Archivos
 
 ```text
 include/minidb/index/bplus_tree.hpp
 src/index/bplus_tree.cpp
-src/btree_demo.cpp
 tests/bplus_tree_test.cpp
 docs/FASE1_BTREE.md
 ```
 
-También se añaden al `CMakeLists.txt` y se exponen accesores controlados a `Database::Heap()` para que la demo pueda comparar ambos caminos usando los `RecordId` reales del Storage Engine.
+`execution_engine/tools/populate_db.cpp` crea el índice al poblar cada tabla;
+`execution_engine/src/storage_engine.cpp` lo reabre desde su página de cabecera y
+`query_executor.cpp` decide la ruta de acceso.

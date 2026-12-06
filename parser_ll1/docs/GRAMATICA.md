@@ -5,7 +5,9 @@ con comparaciones `= <> < > <= >=` y operadores lógicos `AND`, `OR`
 (`AND` con mayor precedencia que `OR`).
 
 Terminales = categorías de token del lexer (Práctica 4). `$` = `kEndOfInput`.
-Abreviaturas: `id` identificador, `int` / `dec` / `str` literales.
+Abreviaturas: `id` identificador, `int` / `dec` / `str` literales. El signo de un
+número negativo (`-5`, `-3.2`) lo incluye el lexer dentro del literal, de modo que
+la gramática no necesita un operador unario.
 
 ## Producciones
 

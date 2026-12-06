@@ -1,6 +1,44 @@
+# Compilacion
 build/
+build*/
 *.o
+
+# Bases de datos temporales (los datos de la entrega son data/*.tbl)
 *.db
+
+# Editores
 .vscode/
 .idea/
-build_verificacion/
+
+# Auxiliares de LaTeX (el PDF del informe final si se versiona)
+*.aux
+*.log
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.nav
+*.snm
+*.vrb
+
+# PDFs sueltos en la raiz (enunciados, borradores)
+/*.pdf
+
+# Informes, presentaciones y evidencias de los laboratorios anteriores (Labs 4-6).
+# Se entregaron en su momento; el repositorio final solo conserva el informe del
+# Trabajo Final (docs/informe_final/) y la documentacion tecnica (*.md).
+docs/entregas_anteriores/
+docs/PRESENTACION.md
+parser_ll1/docs/informe/
+parser_ll1/docs/presentacion/
+parser_ll1/docs/terminales/
+parser_ll1/docs/gen_terminales.py
+parser_ll1/docs/terminal_estilo.tex
+parser_ll1/resultados/
+semantic_analyzer/docs/informe/
+semantic_analyzer/docs/terminales/
+semantic_analyzer/docs/gen_terminales.py
+semantic_analyzer/docs/terminal_estilo.tex
+semantic_analyzer/docs/ESQUEMA_INFORME_LAB6.md
+semantic_analyzer/resultados/

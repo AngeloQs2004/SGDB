@@ -65,21 +65,28 @@ Token Lexer::ScanWord() {
     return token;
 }
 
-// Numero: digitos o digitos '.' digitos. Se lee toda la secuencia de letras,
-// digitos, '_' y '.' que empieza en un digito y despues se valida completa: asi
-// "12abc", "3." y "1.2.3" se informan como un unico numero mal formado en lugar
-// de partirse en tokens que parecerian validos.
+// Numero: ['-'] digitos o ['-'] digitos '.' digitos. El signo menos solo forma
+// parte del literal cuando va pegado a un digito ("-5", "-3.2"); un '-' suelto
+// no pertenece al subconjunto. Se lee toda la secuencia de letras, digitos, '_'
+// y '.' que sigue y despues se valida completa: asi "12abc", "3." y "1.2.3" se
+// informan como un unico numero mal formado en lugar de partirse en tokens que
+// parecerian validos.
 void Lexer::ScanNumber() {
     const std::size_t start = pos_;
     const std::size_t line = line_;
     const std::size_t column = column_;
 
+    if (Peek() == '-') {
+        Advance();
+    }
+    const std::size_t digits_start = pos_;
     while (!AtEnd() && (IsWordPart(Peek()) || Peek() == '.')) {
         Advance();
     }
     const std::string lexeme(input_.substr(start, pos_ - start));
+    const std::string body(input_.substr(digits_start, pos_ - digits_start));
 
-    const std::size_t dot = lexeme.find('.');
+    const std::size_t dot = body.find('.');
     const auto all_digits = [](std::string_view text) {
         if (text.empty()) {
             return false;
@@ -92,10 +99,10 @@ void Lexer::ScanNumber() {
         return true;
     };
 
-    if (dot == std::string::npos && all_digits(lexeme)) {
+    if (dot == std::string::npos && all_digits(body)) {
         result_.tokens.push_back(Token{TokenType::kIntegerLiteral, lexeme, line, column});
-    } else if (dot != std::string::npos && all_digits(std::string_view(lexeme).substr(0, dot)) &&
-               all_digits(std::string_view(lexeme).substr(dot + 1))) {
+    } else if (dot != std::string::npos && all_digits(std::string_view(body).substr(0, dot)) &&
+               all_digits(std::string_view(body).substr(dot + 1))) {
         result_.tokens.push_back(Token{TokenType::kDecimalLiteral, lexeme, line, column});
     } else {
         result_.errors.push_back(LexicalError{"Numero mal formado: '" + lexeme + "'", line, column});
@@ -204,7 +211,7 @@ LexResult Lexer::Tokenize() {
         const char c = Peek();
         if (IsWordStart(c)) {
             result_.tokens.push_back(ScanWord());
-        } else if (IsDigit(c)) {
+        } else if (IsDigit(c) || (c == '-' && IsDigit(PeekNext()))) {
             ScanNumber();
         } else if (c == '\'') {
             ScanString();

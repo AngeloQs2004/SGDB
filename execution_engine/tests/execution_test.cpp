@@ -235,6 +235,28 @@ TEST(ExecutorTest, ValidQueriesWithNoMatchesReturnZeroRows) {
     }
 }
 
+TEST(ExecutorTest, NegativeLiteralsCompareCorrectly) {
+    // Every id, age and grade is >= 0: a negative bound keeps all rows.
+    QueryRun run = Query("SELECT id FROM estudiantes WHERE id > -1 AND nota >= -0.5;");
+    EXPECT_EQ(run.rows.size(), static_cast<std::size_t>(kStudents));
+
+    // ...and an equality with a negative value matches nothing, without errors.
+    run = Query("SELECT id FROM estudiantes WHERE edad = -5 OR nota < -0.1;");
+    EXPECT_TRUE(run.rows.empty());
+
+    // A negative primary key still takes the index path and finds no row.
+    run = Query("SELECT * FROM estudiantes WHERE id = -7;");
+    EXPECT_EQ(run.result.access_path, "IndexLookup(B+Tree)");
+    EXPECT_TRUE(run.rows.empty());
+
+    // The smallest INT literal is accepted; one less is rejected by the semantic analyzer.
+    run = Query("SELECT id FROM estudiantes WHERE edad > -2147483648;");
+    EXPECT_EQ(run.rows.size(), static_cast<std::size_t>(kStudents));
+    EXPECT_FALSE(semantic::RunPipeline("SELECT id FROM estudiantes WHERE edad > -2147483649;",
+                                       Data().catalog)
+                     .Ok());
+}
+
 TEST(ExecutorTest, OtherTablesWithVarcharPrimaryKey) {
     QueryRun run = Query("SELECT codigo, creditos FROM cursos WHERE obligatorio = TRUE AND creditos >= 5;");
     EXPECT_EQ(run.rows,

@@ -56,15 +56,15 @@ target_link_libraries(minidb_core PUBLIC minidb_warnings minidb_sanitizers)
 # El analizador lexico es independiente del motor de almacenamiento: no usa
 # minidb_core y se compila (y se prueba) por separado.
 add_library(minidb_lexer
-    src/lexer/token.cpp
-    src/lexer/keywords.cpp
-    src/lexer/lexer.cpp)
+    lexer/src/token.cpp
+    lexer/src/keywords.cpp
+    lexer/src/lexer.cpp)
 
-target_include_directories(minidb_lexer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(minidb_lexer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lexer/include)
 target_link_libraries(minidb_lexer PUBLIC minidb_warnings minidb_sanitizers)
 
 # Programa de linea de comandos: sql_lexer [archivo | -e "sentencia"]
-add_executable(sql_lexer src/lexer/sql_lexer_main.cpp)
+add_executable(sql_lexer lexer/src/sql_lexer_main.cpp)
 target_link_libraries(sql_lexer PRIVATE minidb_lexer)
 
 # Analizador sintactico LL(1) (Practica 5). Vive en parser_ll1/ y solo depende
@@ -155,7 +155,7 @@ if(MINIDB_BUILD_TESTS)
 
     # Las pruebas del analizador lexico no necesitan el motor de almacenamiento:
     # se enlazan solo contra minidb_lexer.
-    add_executable(lexer_test tests/lexer_test.cpp)
+    add_executable(lexer_test lexer/tests/lexer_test.cpp)
     target_link_libraries(lexer_test PRIVATE minidb_lexer GTest::gtest_main)
     gtest_discover_tests(lexer_test DISCOVERY_MODE PRE_TEST)
 

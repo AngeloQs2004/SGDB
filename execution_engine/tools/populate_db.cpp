@@ -73,7 +73,7 @@ constexpr const char* kTerms[] = {"2024-1", "2024-2", "2025-1", "2025-2", "2026-
 }
 
 [[nodiscard]] std::string CourseCode(std::int64_t n) {
-    char buffer[16];
+    char buffer[24];
     std::snprintf(buffer, sizeof buffer, "C%04lld", static_cast<long long>(n));
     return buffer;
 }

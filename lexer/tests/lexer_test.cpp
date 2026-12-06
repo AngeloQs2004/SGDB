@@ -491,12 +491,35 @@ TEST(LexerEdgeCases, DotAloneAndLeadingDotAreNotNumbers) {
     }
 }
 
-TEST(LexerEdgeCases, NegativeSignIsNotAdmittedByTheLexer) {
-    // El signo menos no pertenece al subconjunto: un numero negativo lo
-    // resolvera el analizador sintactico.
-    const LexResult result = Lex("-5");
-    ASSERT_EQ(result.errors.size(), 1U);
-    EXPECT_EQ(Types(result), (std::vector<TokenType>{Type::kIntegerLiteral, Type::kEndOfInput}));
+TEST(LexerEdgeCases, NegativeNumbersAreASingleLiteral) {
+    // El signo menos pegado a un digito forma parte del literal.
+    const LexResult result = Lex("edad > -5 AND nota >= -3.25");
+    ASSERT_TRUE(result.Ok());
+    EXPECT_EQ(Types(result),
+              (std::vector<TokenType>{Type::kIdentifier, Type::kGreater, Type::kIntegerLiteral,
+                                      Type::kKeywordAnd, Type::kIdentifier, Type::kGreaterEqual,
+                                      Type::kDecimalLiteral, Type::kEndOfInput}));
+    EXPECT_EQ(result.tokens[2].lexeme, "-5");
+    EXPECT_EQ(result.tokens[2].column, 8U);
+    EXPECT_EQ(result.tokens[6].lexeme, "-3.25");
+}
+
+TEST(LexerEdgeCases, MinusSignAloneIsNotAdmitted) {
+    // Un '-' que no va seguido de un digito no pertenece al subconjunto.
+    for (const char* input : {"-", "- 5", "-a", "--5"}) {
+        const LexResult result = Lex(input);
+        EXPECT_FALSE(result.Ok()) << input;
+        EXPECT_EQ(result.errors.front().message, "Caracter no admitido: '-'") << input;
+    }
+}
+
+TEST(LexerEdgeCases, MalformedNegativeNumbersAreOneError) {
+    for (const char* input : {"-3.", "-1.2.3", "-12abc"}) {
+        const LexResult result = Lex(input);
+        ASSERT_EQ(result.errors.size(), 1U) << input;
+        EXPECT_EQ(result.errors[0].message, std::string("Numero mal formado: '") + input + "'");
+        EXPECT_EQ(Types(result), (std::vector<TokenType>{Type::kEndOfInput})) << input;
+    }
 }
 
 }  // namespace

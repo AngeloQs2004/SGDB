@@ -145,7 +145,8 @@ SELECT ( * | col [, col ...] ) FROM tabla [ WHERE condición ] ;
 - Comparaciones: `=  <>  <  >  <=  >=`
 - Lógicos: `AND`, `OR` (`AND` tiene mayor precedencia que `OR`)
 - Tipos: `INT`, `FLOAT`, `VARCHAR(n)`, `BOOLEAN` (con promoción `INT → FLOAT`)
-- Operandos: columnas y literales entero, decimal, cadena (`'...'`) y `TRUE`/`FALSE`
+- Operandos: columnas y literales entero, decimal (ambos con signo: `-5`, `-3.2`),
+  cadena (`'...'`) y `TRUE`/`FALSE`
 
 La gramática LL(1) completa, con FIRST/FOLLOW, está en
 [`parser_ll1/docs/GRAMATICA.md`](parser_ll1/docs/GRAMATICA.md).
@@ -163,7 +164,8 @@ lexer ──► parser_ll1 ──► semantic_analyzer ──► execution_engin
 
 | Carpeta | Contenido |
 |---|---|
-| `src/`, `include/minidb/` | **Fase 1** (almacenamiento) y lexer: `common`, `storage` (DiskManager, TablePage, TableHeap, Record), `buffer` (BufferPool + LRU), `catalog`, `index` (B+ Tree), `lexer` |
+| `lexer/` | Analizador léxico (Práctica 4): tokens, palabras reservadas, `sql_lexer` y sus pruebas |
+| `src/`, `include/minidb/` | **Fase 1** (almacenamiento): `common`, `storage` (DiskManager, TablePage, TableHeap, Record), `buffer` (BufferPool + LRU), `catalog`, `index` (B+ Tree) |
 | `parser_ll1/` | Parser LL(1) dirigido por tabla (gramática, tabla de análisis, parser) |
 | `semantic_analyzer/` | Catálogo semántico (tabla de símbolos), AST tipado, analizador semántico y *pipeline* |
 | `execution_engine/` | `StorageEngine`/`TableScanner` thread-safe, `ExpressionEvaluator`, `QueryExecutor`, `Tuple`; `tools/populate_db.cpp` |
@@ -171,7 +173,7 @@ lexer ──► parser_ll1 ──► semantic_analyzer ──► execution_engin
 | `data/` | Archivos de datos `*.tbl` (una tabla por archivo) |
 | `scripts/` | Demos y pruebas con procesos reales |
 | `docs/` | Documentación; `docs/informe_final/` es el informe del Trabajo Final |
-| `tests/` | Pruebas de la Fase 1 y del lexer (el resto de módulos tiene su `tests/` propio) |
+| `tests/` | Pruebas de la Fase 1 (cada módulo de la Fase 2 tiene su `tests/` propio) |
 
 **Dos catálogos, dos propósitos.** `minidb::catalog` (Fase 1, página 1 de cada
 archivo) describe el formato *físico* de la tabla. `minidb::semantic::CatalogManager`
@@ -268,7 +270,7 @@ cmake --build build-tsan -j
 ### Demos de cada etapa del compilador
 
 ```bash
-./scripts/demo_lexer.sh
+./lexer/scripts/demo_lexer.sh
 ./parser_ll1/scripts/demo_parser.sh
 ./semantic_analyzer/scripts/demo_semantic.sh
 ```
@@ -288,7 +290,6 @@ cmake --build build-tsan -j
 |---|---|
 | Informe final (PDF y fuente LaTeX) | [`docs/informe_final/`](docs/informe_final/) |
 | Fase 1: almacenamiento e índice B+ Tree | [`docs/FASE1_BTREE.md`](docs/FASE1_BTREE.md) |
-| Analizador léxico | [`docs/LEXER.md`](docs/LEXER.md) |
+| Analizador léxico | [`lexer/docs/LEXER.md`](lexer/docs/LEXER.md) |
 | Analizador sintáctico y gramática | [`parser_ll1/docs/`](parser_ll1/docs/) |
 | Analizador semántico, AST y SDT | [`semantic_analyzer/docs/`](semantic_analyzer/docs/) |
-| Informes y presentaciones de entregas anteriores (Lab 4, 5 y 6) | [`docs/entregas_anteriores/`](docs/entregas_anteriores/) |

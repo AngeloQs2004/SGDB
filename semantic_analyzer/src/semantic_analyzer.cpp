@@ -178,10 +178,12 @@ void SemanticAnalyzer::CheckDuplicates(const SelectStmtNode& stmt) {
 }
 
 void SemanticAnalyzer::Visit(LiteralNode& node) {
-    // INT del catalogo es de 32 bits: un literal entero mayor no es representable.
+    // INT del catalogo es de 32 bits: un literal entero fuera de ese rango (por
+    // arriba o, si es negativo, por abajo) no es representable.
     if (node.Type() == DataType::kInt) {
         const auto value = std::get<std::int64_t>(node.Value());
-        if (value > std::numeric_limits<std::int32_t>::max()) {
+        if (value > std::numeric_limits<std::int32_t>::max() ||
+            value < std::numeric_limits<std::int32_t>::min()) {
             node.SetType(DataType::kError);
             Report(SemanticErrorKind::kInvalidLiteral, node.Lexeme(),
                    "el literal entero " + node.Lexeme() + " excede el rango de INT (32 bits)",

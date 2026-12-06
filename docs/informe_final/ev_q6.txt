@@ -1,5 +1,5 @@
 ERROR SINTACTICO
-[1:1] error sintactico en linea 1, columna 1: se encontro id 'SELEC'; se esperaba: SELECT
+error sintactico en linea 1, columna 1: se encontro id 'SELEC'; se esperaba: SELECT
 ERROR SEMANTICO
 [1:8] error SEM-02 columna inexistente: la columna 'zzz' no pertenece a la tabla 'estudiantes'
 ERROR LEXICO
@@ -11,4 +11,4 @@ ERROR SEMANTICO
 +----+
 |  7 |
 +----+
-(1 fila)  ejecución: 0.018 ms | respuesta total: 0.045 ms | acceso: IndexLookup(B+Tree)
+(1 fila)  ejecución: 0.059 ms | respuesta total: 0.266 ms | acceso: IndexLookup(B+Tree)
