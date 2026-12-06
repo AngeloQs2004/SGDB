@@ -5,8 +5,8 @@ namespace minidb {
 void LruReplacer::RecordAccess(FrameId frame_id) {
     const auto it = positions_.find(frame_id);
     if (it == positions_.end()) {
-        // The frame is pinned, so it is not a candidate and its access order
-        // does not matter yet. SetEvictable will insert it when it is unpinned.
+        // El frame está fijado, así que no es candidato y su orden de acceso todavía no
+        // importa. SetEvictable lo insertará cuando se desfije.
         return;
     }
     frames_.splice(frames_.begin(), frames_, it->second);

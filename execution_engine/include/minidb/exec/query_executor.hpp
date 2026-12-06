@@ -17,27 +17,29 @@ struct ResultColumn {
 
 struct ResultSet {
     std::vector<ResultColumn> columns;
-    std::vector<Tuple> rows;  // already projected: rows[i].values[j] belongs to columns[j]
+    std::vector<Tuple> rows;  // ya proyectadas: rows[i].values[j] corresponde a columns[j]
 
-    double elapsed_ms = 0.0;           // scan + filter + projection, wall clock
-    std::uint64_t rows_scanned = 0;    // tuples read from disk and tested against WHERE
-    std::uint64_t pages_read = 0;      // pages requested from the buffer pool by the scan
-    std::string access_path;           // "SeqScan" or "IndexLookup(B+Tree)"
+    double elapsed_ms = 0.0;           // barrido + filtro + proyección, tiempo de reloj
+    std::uint64_t rows_scanned = 0;    // tuplas leídas del disco y evaluadas contra el WHERE
+    std::uint64_t pages_read = 0;      // páginas que el barrido pidió al buffer pool
+    std::string access_path;           // "SeqScan" o "IndexLookup(B+Tree)"
 };
 
-/// Runs a decorated SELECT AST over the on-disk tables.
+/// Ejecuta un AST SELECT decorado sobre las tablas en disco.
 ///
-/// One executor per query or per session: it keeps no state between calls except
-/// the reference to the engine, so concurrent sessions each use their own.
+/// Un ejecutor por consulta o por sesión: no guarda estado entre llamadas salvo
+/// la referencia al motor, así que cada sesión concurrente usa el suyo.
 ///
-/// Per tuple it does what section 3.2 of the specification describes: evaluate the
-/// WHERE subtree with the tuple's values (ExpressionEvaluator), and when it holds,
-/// project only the columns of the SELECT list (already expanded for SELECT *).
+/// Por cada tupla hace lo que describe la sección 3.2 del enunciado: evalúa el
+/// subárbol del WHERE con los valores de la tupla (ExpressionEvaluator) y, si se
+/// cumple, proyecta solo las columnas de la lista del SELECT (ya expandida si fue
+/// SELECT *).
 ///
-/// Access path: a sequential scan by default. When the WHERE contains a top-level
-/// conjunct `pk = <int literal>` and the table has a B+ tree over that INT key, the
-/// executor asks the index for the single record id and reads just that record;
-/// the *whole* WHERE is still evaluated on it, so extra conjuncts keep their meaning.
+/// Ruta de acceso: barrido secuencial por defecto. Cuando el WHERE contiene un
+/// conjunto de primer nivel `pk = <literal entero>` y la tabla tiene un B+ Tree
+/// sobre esa clave INT, el ejecutor pide al índice el único record id y lee solo
+/// ese registro; el WHERE *completo* se evalúa igualmente sobre él, así que los
+/// demás conjuntos conservan su significado.
 class QueryExecutor {
 public:
     explicit QueryExecutor(StorageEngine& storage, bool use_indexes = true)

@@ -17,7 +17,7 @@ bool SendFrame(int fd, std::string_view payload) {
                                      static_cast<unsigned char>(length >> 16),
                                      static_cast<unsigned char>(length >> 8),
                                      static_cast<unsigned char>(length)};
-    // Header and body go out as one buffer so a small reply is a single segment.
+    // Cabecera y cuerpo salen en un solo búfer, para que una respuesta pequeña sea un único segmento.
     std::string frame;
     frame.reserve(4 + payload.size());
     frame.append(reinterpret_cast<const char*>(header), 4);
@@ -46,8 +46,8 @@ FrameStatus RecvFrame(int fd, std::string& payload, std::size_t max_bytes) {
     if (length == 0) {
         return FrameStatus::kOk;
     }
-    // Once a header has arrived, a connection that ends before the body is a
-    // truncated message, never a clean close.
+    // Una vez que llegó una cabecera, una conexión que termina antes del cuerpo es
+    // un mensaje truncado, nunca un cierre limpio.
     return RecvAll(fd, payload.data(), length) == IoStatus::kOk ? FrameStatus::kOk
                                                                  : FrameStatus::kError;
 }
@@ -102,7 +102,7 @@ std::vector<std::string_view> SplitTabs(std::string_view line) {
     }
 }
 
-/// Takes the next '\n'-terminated line off the front of `rest`.
+/// Saca del inicio de `rest` la siguiente línea terminada en '\n'.
 bool NextLine(std::string_view& rest, std::string_view& line) {
     const std::size_t end = rest.find('\n');
     if (end == std::string_view::npos) {
@@ -231,7 +231,7 @@ bool DecodeReply(std::string_view payload, WireReply& reply, std::string& why) {
 
 namespace {
 
-/// Display width: UTF-8 continuation bytes (10xxxxxx) take no column.
+/// Ancho en pantalla: los bytes de continuación UTF-8 (10xxxxxx) no ocupan columna.
 std::size_t DisplayWidth(const std::string& text) {
     return static_cast<std::size_t>(std::ranges::count_if(
         text, [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; }));

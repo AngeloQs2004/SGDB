@@ -28,7 +28,7 @@ constexpr int kEnrollments = 1500;
 
 inline const char* const kCareers[] = {"Sistemas", "Civil", "Industrial", "Matematica", "Fisica"};
 
-// ---- the formulas that define the dataset ---------------------------------
+// ---- las fórmulas que definen el conjunto de datos --------------------------
 inline int Age(int id) { return 17 + id % 20; }                    // 17..36
 inline double Grade(int id) { return (id % 201) / 10.0; }          // 0.0 .. 20.0
 inline bool Active(int id) { return id % 3 != 0; }
@@ -89,7 +89,7 @@ struct Dataset {
         });
         StorageOptions options;
         options.root = root;
-        options.pool_frames = 16;  // small on purpose: scans must evict pages
+        options.pool_frames = 16;  // pequeño a propósito: los barridos deben expulsar páginas
         engine = std::make_unique<StorageEngine>(catalog, options);
     }
     ~Dataset() {

@@ -18,7 +18,7 @@
 
 namespace minidb {
 
-/// One slot of RAM able to hold a single page.
+/// Un espacio de RAM capaz de contener una sola página.
 struct Frame {
     PageId page_id = kInvalidPageId;
     std::array<std::byte, kPageSize> data{};
@@ -29,8 +29,8 @@ struct Frame {
     [[nodiscard]] std::span<std::byte, kPageSize> Data() { return data; }
 };
 
-/// Counters exposed by the `.buffer` command. They cost four increments and are
-/// the clearest evidence that the pool actually does its job.
+/// Contadores del Buffer Pool. Cuestan cuatro incrementos y son la evidencia más
+/// clara de que el pool realmente cumple su función.
 struct BufferPoolStatistics {
     std::uint64_t hits = 0;
     std::uint64_t misses = 0;
@@ -39,32 +39,33 @@ struct BufferPoolStatistics {
     std::uint64_t disk_writes = 0;
 };
 
-/// Keeps a fixed number of pages in RAM and decides which one to evict.
+/// Mantiene un número fijo de páginas en RAM y decide cuál expulsar.
 ///
-/// Every page above the disk layer is reached through this class. TableHeap,
-/// HashIndex and Catalog hold a reference to a BufferPoolManager and never see
-/// a DiskManager or a file stream, which is what stops them from reading the
-/// disk directly on every operation.
+/// Toda página por encima de la capa de disco se alcanza a través de esta clase.
+/// TableHeap, el B+ Tree y Catalog guardan una referencia a un BufferPoolManager y
+/// nunca ven un DiskManager ni un flujo de archivo, que es lo que les impide leer
+/// el disco directamente en cada operación.
 ///
-/// A page is only written back when it is evicted or explicitly flushed, so a
-/// modified page must be reported through UnpinPage(id, true). Losing that flag
-/// is exactly the "dirty pages are not synchronised" failure, so the dirty bit
-/// is only ever cleared right after a successful write.
+/// Una página solo se escribe de vuelta cuando se expulsa o se vacía de forma
+/// explícita, así que una página modificada debe informarse con UnpinPage(id, true).
+/// Perder esa marca es justamente el fallo de "páginas sucias no sincronizadas",
+/// por eso el bit de suciedad solo se limpia justo después de una escritura exitosa.
 ///
-/// Thread safety (added for the concurrent server). Every public method takes
-/// one internal mutex, so the page table, the free list, the LRU replacer, the
-/// counters and the DiskManager's file stream are only ever touched by one
-/// thread at a time. The mutex protects the *pool's bookkeeping*; it does not
-/// protect the bytes of a page. That is what the pin count is for: a pinned
-/// frame is never chosen as a victim, so a reader can keep using the span it
-/// was given after the lock is released. Concurrent readers of the same page
-/// are safe because a SELECT never writes to it.
+/// Seguridad entre hilos (añadida para el servidor concurrente). Cada método
+/// público toma un mutex interno, de modo que la tabla de páginas, la lista libre,
+/// el reemplazador LRU, los contadores y el flujo de archivo del DiskManager solo
+/// los toca un hilo a la vez. El mutex protege la *contabilidad del pool*; no
+/// protege los bytes de una página. Para eso está el pin count: un frame fijado
+/// nunca se elige como víctima, así que un lector puede seguir usando el span que
+/// recibió después de soltar el lock. Varios lectores de la misma página son
+/// seguros porque un SELECT nunca la escribe.
 ///
-/// When every frame is pinned the default is to throw at once (what the
-/// single-threaded engine always did). A server that expects more simultaneous
-/// pins than frames calls SetFetchTimeout(): FetchPage/NewPage then wait on a
-/// condition variable until a frame is unpinned, and only throw if the deadline
-/// passes. A bounded wait, not an unbounded one, is what rules out a deadlock.
+/// Cuando todos los frames están fijados, por defecto se lanza un error de
+/// inmediato (lo que siempre hizo el motor de un solo hilo). Un servidor que
+/// espera más pines simultáneos que frames llama a SetFetchTimeout(): entonces
+/// FetchPage/NewPage esperan en una variable de condición hasta que se libere un
+/// frame, y solo lanzan si vence el plazo. Una espera acotada, y no una infinita,
+/// es lo que descarta un interbloqueo.
 class BufferPoolManager {
 public:
     BufferPoolManager(DiskManager& disk_manager, std::size_t frame_count);
@@ -76,59 +77,58 @@ public:
     BufferPoolManager(BufferPoolManager&&) = delete;
     BufferPoolManager& operator=(BufferPoolManager&&) = delete;
 
-    /// Loads a page into RAM and pins it. Throws StorageError when every frame
-    /// is pinned, rather than returning null and letting the caller dereference
-    /// it.
+    /// Carga una página en RAM y la fija. Lanza StorageError cuando todos los frames
+    /// están fijados, en lugar de devolver null y dejar que quien llama lo desreferencie.
     [[nodiscard]] std::span<std::byte, kPageSize> FetchPage(PageId page_id);
 
-    /// Allocates a fresh page, pins it and returns a zeroed buffer. The new page
-    /// id is written to `page_id`. The page is never read from disk.
+    /// Reserva una página nueva, la fija y devuelve un búfer en ceros. El id de la
+    /// página nueva se escribe en `page_id`. La página nunca se lee del disco.
     [[nodiscard]] std::span<std::byte, kPageSize> NewPage(PageId& page_id);
 
-    /// Releases one reference to a page. `is_dirty` must be true when the caller
-    /// modified the buffer. Returns false when the page was not pinned.
+    /// Libera una referencia a una página. `is_dirty` debe ser true cuando quien llama
+    /// modificó el búfer. Devuelve false cuando la página no estaba fijada.
     bool UnpinPage(PageId page_id, bool is_dirty);
 
-    /// Writes one page to disk if it is dirty. Does not unpin or evict it.
+    /// Escribe una página en disco si está sucia. No la desfija ni la expulsa.
     bool FlushPage(PageId page_id);
 
-    /// Writes every dirty page to disk and flushes the file.
+    /// Escribe en disco todas las páginas sucias y vacía el archivo.
     void FlushAllPages();
 
-    /// Removes a page from the pool and returns it to the free list. Fails when
-    /// the page is still pinned.
+    /// Quita una página del pool y la devuelve a la lista libre. Falla cuando la
+    /// página sigue fijada.
     bool DeletePage(PageId page_id);
 
-    /// How long FetchPage/NewPage wait for a free frame before throwing. Zero
-    /// (the default) means "throw immediately". Set it before sharing the pool.
+    /// Cuánto esperan FetchPage/NewPage por un frame libre antes de lanzar. Cero
+    /// (el valor por defecto) significa "lanzar de inmediato". Se fija antes de compartir el pool.
     void SetFetchTimeout(std::chrono::milliseconds timeout);
 
     [[nodiscard]] std::size_t FrameCount() const { return frames_.size(); }
     [[nodiscard]] const BufferPoolStatistics& Statistics() const { return statistics_; }
 
-    /// Copy of the counters taken under the lock; safe while other threads work.
+    /// Copia de los contadores tomada bajo el lock; segura mientras otros hilos trabajan.
     [[nodiscard]] BufferPoolStatistics StatisticsSnapshot() const;
     [[nodiscard]] DiskManager& Disk() { return disk_manager_; }
 
-    /// Pin count of a page, or 0 when it is not resident. Used by tests to prove
-    /// that no operation leaks a pin.
+    /// Pin count de una página, o 0 cuando no está residente. Las pruebas lo usan para
+    /// demostrar que ninguna operación deja un pin sin liberar.
     [[nodiscard]] std::uint32_t GetPinCount(PageId page_id) const;
 
-    /// True when every resident page is unpinned. The integration tests assert
-    /// this after each SQL statement.
+    /// True cuando ninguna página residente está fijada. Las pruebas de integración lo
+    /// comprueban después de cada sentencia SQL.
     [[nodiscard]] bool AllPagesUnpinned() const;
 
-    /// Snapshot of the frame table for the `.buffer` command.
+    /// Instantánea de la tabla de frames, para inspección y pruebas.
     [[nodiscard]] const std::vector<Frame>& Frames() const { return frames_; }
 
 private:
-    /// Finds a frame to use, taking a free one first and evicting the least
-    /// recently used page otherwise. Writes the victim back when it is dirty.
-    /// Returns std::nullopt when every frame is pinned. Caller holds mutex_.
+    /// Busca un frame para usar: primero uno libre y, si no hay, expulsa la página usada
+    /// menos recientemente. Escribe la víctima en disco cuando está sucia. Devuelve
+    /// std::nullopt cuando todos los frames están fijados. Quien llama tiene mutex_.
     [[nodiscard]] std::optional<FrameId> TryAcquireFrame();
 
-    /// Waits (up to the fetch timeout) until a frame can be acquired; throws
-    /// StorageError when none appears. Caller holds `lock` on mutex_.
+    /// Espera (hasta el plazo de fetch) a que se pueda obtener un frame; lanza
+    /// StorageError si no aparece ninguno. Quien llama tiene `lock` sobre mutex_.
     [[nodiscard]] FrameId AcquireFrameBlocking(std::unique_lock<std::mutex>& lock);
 
     void WriteBack(Frame& frame);
@@ -144,13 +144,12 @@ private:
     BufferPoolStatistics statistics_;
 };
 
-/// RAII handle that unpins a page when it goes out of scope.
+/// Manejador RAII que desfija una página cuando sale de alcance.
 ///
-/// Every access to a page goes through a guard. A leaked pin permanently
-/// removes a frame from the pool, and with only a handful of frames that turns
-/// into "no victim available" a few statements later — the most likely failure
-/// in the whole system, and one that an early return or a thrown exception
-/// would otherwise cause silently.
+/// Todo acceso a una página pasa por un guard. Un pin olvidado quita un frame del
+/// pool para siempre, y con pocos frames eso termina en "no hay víctima
+/// disponible" unas sentencias después: el fallo más probable de todo el sistema,
+/// y uno que un return anticipado o una excepción provocarían en silencio.
 class PageGuard {
 public:
     PageGuard(BufferPoolManager& pool, PageId page_id, std::span<std::byte, kPageSize> data)
@@ -188,7 +187,7 @@ public:
     [[nodiscard]] std::span<std::byte, kPageSize> Data() const { return data_; }
     [[nodiscard]] PageId GetPageId() const { return page_id_; }
 
-    /// Records that the buffer was modified, so the page is written back.
+    /// Registra que el búfer se modificó, para que la página se escriba de vuelta.
     void MarkDirty() { is_dirty_ = true; }
 
 private:
@@ -198,8 +197,8 @@ private:
     bool is_dirty_ = false;
 };
 
-/// Convenience wrappers so callers write `auto guard = FetchGuarded(pool, id)`
-/// instead of pairing every Fetch with an Unpin by hand.
+/// Envoltorios de conveniencia para escribir `auto guard = FetchGuarded(pool, id)`
+/// en lugar de emparejar a mano cada Fetch con un Unpin.
 [[nodiscard]] PageGuard FetchGuarded(BufferPoolManager& pool, PageId page_id);
 [[nodiscard]] PageGuard NewGuarded(BufferPoolManager& pool, PageId& page_id);
 

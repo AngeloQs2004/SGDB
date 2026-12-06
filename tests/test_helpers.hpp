@@ -14,8 +14,9 @@
 
 namespace minidb::testing {
 
-/// Gives each test its own database file under the system temp directory and
-/// deletes it afterwards, so tests never share state and leave nothing behind.
+/// Da a cada prueba su propio archivo de base de datos en el directorio temporal
+/// del sistema y lo borra al final, así las pruebas nunca comparten estado ni
+/// dejan nada atrás.
 class TempDatabase {
 public:
     explicit TempDatabase(const std::string& label) {
@@ -48,8 +49,8 @@ private:
     std::filesystem::path path_;
 };
 
-/// Fills a page with a byte pattern derived from `seed`, so a page read back
-/// from disk can be checked byte for byte.
+/// Llena una página con un patrón de bytes derivado de `seed`, para que una
+/// página leída del disco se pueda comprobar byte por byte.
 inline std::array<std::byte, kPageSize> MakePattern(std::uint8_t seed) {
     std::array<std::byte, kPageSize> page{};
     for (std::size_t i = 0; i < kPageSize; ++i) {

@@ -22,31 +22,33 @@
 namespace minidb::exec {
 
 struct StorageOptions {
-    /// Frames of each table's buffer pool. With one thread per client and at most
-    /// two pages pinned per thread, a pool several times larger than the number of
-    /// simultaneous clients can never be exhausted.
+    /// Frames del buffer pool de cada tabla. Con un hilo por cliente y como máximo
+    /// dos páginas fijadas por hilo, un pool varias veces mayor que el número de
+    /// clientes simultáneos nunca se puede agotar.
     std::size_t pool_frames = 64;
-    /// How long a thread waits for a free frame before the query fails.
+    /// Cuánto espera un hilo por un frame libre antes de que la consulta falle.
     std::chrono::milliseconds fetch_timeout{5000};
-    /// Directory against which the relative storage paths of the catalog are resolved.
+    /// Directorio contra el que se resuelven las rutas relativas del catálogo.
     std::filesystem::path root = ".";
 };
 
-/// Everything needed to read one physical table (one Phase 1 database file):
-/// the DiskManager, its BufferPoolManager, the on-disk Catalog and the TableHeap,
-/// plus the optional B+ tree over the INT primary key.
+/// Todo lo necesario para leer una tabla física (un archivo de base de datos de
+/// la Fase 1): el DiskManager, su BufferPoolManager, el Catalog en disco y el
+/// TableHeap, más el B+ Tree opcional sobre la clave primaria INT.
 ///
-/// Phase 1 stores a single table per file, so a database with three tables is
-/// three TableStores. Each has its own pool and its own lock, which is what lets
-/// two clients scan different tables without ever contending.
+/// La Fase 1 guarda una sola tabla por archivo, así que una base con tres tablas
+/// son tres TableStore. Cada uno tiene su propio pool y su propio lock, y eso es
+/// lo que permite que dos clientes recorran tablas distintas sin competir nunca.
 ///
-/// Synchronisation, from the outside in:
-///   1. `rw_` (std::shared_mutex): a query holds it *shared* for the whole scan,
-///      so any number of readers run together, while maintenance that rewrites
-///      the file (LockExclusive) waits for them and blocks new ones.
-///   2. The BufferPoolManager's internal mutex protects the page table, the LRU
-///      replacer and the file stream for the few microseconds of each call.
-///   3. A pin count keeps a page resident while a reader looks at its bytes.
+/// Sincronización, de afuera hacia adentro:
+///   1. `rw_` (std::shared_mutex): una consulta lo toma en modo *compartido*
+///      durante todo el barrido, así que cualquier número de lectores avanza a la
+///      vez, mientras que un mantenimiento que reescribe el archivo
+///      (LockExclusive) los espera y bloquea a los nuevos.
+///   2. El mutex interno del BufferPoolManager protege la tabla de páginas, el
+///      reemplazador LRU y el flujo del archivo durante los microsegundos de cada
+///      llamada.
+///   3. El pin count mantiene una página residente mientras un lector mira sus bytes.
 class TableStore {
 public:
     TableStore(const semantic::TableInfo& info, const std::filesystem::path& path,
@@ -63,7 +65,7 @@ public:
     [[nodiscard]] BufferPoolManager& Pool() { return *pool_; }
     [[nodiscard]] std::uint64_t RecordCount() const { return catalog_->RecordCount(); }
 
-    /// B+ tree over the INT primary key, or nullptr when the table has none.
+    /// B+ Tree sobre la clave primaria INT, o nullptr si la tabla no tiene.
     [[nodiscard]] const BPlusTree* Index() const { return index_.get(); }
 
     [[nodiscard]] std::shared_lock<std::shared_mutex> LockShared() const {
@@ -73,13 +75,13 @@ public:
         return std::unique_lock(rw_);
     }
 
-    /// Tuple of one physical record (columns in catalog order).
+    /// Tupla de un registro físico (columnas en el orden del catálogo).
     [[nodiscard]] Tuple ToTuple(const Record& record) const;
 
 private:
     void ValidateAgainstCatalog() const;
 
-    semantic::TableInfo info_;  // a copy: the store does not depend on the manager's lifetime
+    semantic::TableInfo info_;  // una copia: el store no depende del tiempo de vida del CatalogManager
     std::filesystem::path path_;
     std::unique_ptr<DiskManager> disk_;
     std::unique_ptr<BufferPoolManager> pool_;
@@ -89,15 +91,16 @@ private:
     mutable std::shared_mutex rw_;
 };
 
-/// Opens every table of the semantic catalog and checks that each physical file
-/// really has the layout the catalog promises (same columns, same order, same
-/// types), so a mismatch is reported at start-up and not as garbage in a result.
+/// Abre todas las tablas del catálogo semántico y comprueba que cada archivo
+/// físico tenga realmente el formato que promete el catálogo (mismas columnas,
+/// mismo orden, mismos tipos), para que una discrepancia se informe al arrancar
+/// y no como basura en un resultado.
 class StorageEngine {
 public:
     StorageEngine(const semantic::CatalogManager& catalog, StorageOptions options = {});
 
-    /// The store of a table, found case-insensitively. Throws ExecError when the
-    /// table is not part of the engine.
+    /// El store de una tabla, buscado sin distinguir mayúsculas. Lanza ExecError si
+    /// la tabla no forma parte del motor.
     [[nodiscard]] TableStore& Table(const std::string& name) const;
 
     [[nodiscard]] std::vector<const TableStore*> Tables() const;
@@ -105,25 +108,25 @@ public:
 
 private:
     StorageOptions options_;
-    std::unordered_map<std::string, std::unique_ptr<TableStore>> tables_;  // key: lowercase name
+    std::unordered_map<std::string, std::unique_ptr<TableStore>> tables_;  // clave: nombre en minúsculas
 };
 
-/// Sequential scan with its own cursor.
+/// Barrido secuencial con su propio cursor.
 ///
-/// One scanner belongs to one query on one thread. It holds only a PageId (its
-/// cursor), so two scanners over the same table never share a file position the
-/// way two users of one std::fstream would: every byte comes through the buffer
-/// pool, which positions the file under its own lock. The scanner also holds the
-/// table's shared lock for its whole life, so the table cannot be rewritten under
-/// a scan.
+/// Un scanner pertenece a una consulta en un hilo. Solo guarda un PageId (su
+/// cursor), así que dos scanners sobre la misma tabla nunca comparten una
+/// posición de archivo como lo harían dos usuarios de un mismo std::fstream:
+/// todo byte llega por el buffer pool, que posiciona el archivo bajo su propio
+/// lock. El scanner además mantiene el lock compartido de la tabla durante toda
+/// su vida, así que la tabla no se puede reescribir en medio de un barrido.
 ///
-/// The scan is page-at-a-time: one pool round trip per page, not per record.
+/// El barrido es página a página: una ida al pool por página, no por registro.
 class TableScanner {
 public:
     explicit TableScanner(const TableStore& store);
 
-    /// Replaces `batch` with the tuples of the next page. Returns false at the
-    /// end of the table (and leaves `batch` empty).
+    /// Reemplaza `batch` con las tuplas de la siguiente página. Devuelve false al
+    /// final de la tabla (y deja `batch` vacío).
     [[nodiscard]] bool NextBatch(std::vector<Tuple>& batch);
 
     [[nodiscard]] std::uint64_t PagesRead() const { return pages_read_; }
@@ -137,9 +140,10 @@ private:
 
 [[nodiscard]] std::string ToLower(std::string_view text);
 
-/// Phase 1 schema equivalent to a semantic-catalog table (INT -> kInteger, FLOAT ->
-/// kFloat, VARCHAR(n) -> kVarchar(n), BOOLEAN -> kBoolean). Used both to create the
-/// data files (db_populate) and to validate them when the server opens them.
+/// Esquema de la Fase 1 equivalente a una tabla del catálogo semántico (INT ->
+/// kInteger, FLOAT -> kFloat, VARCHAR(n) -> kVarchar(n), BOOLEAN -> kBoolean).
+/// Se usa tanto para crear los archivos de datos (db_populate) como para
+/// validarlos cuando el servidor los abre.
 [[nodiscard]] Schema MakePhysicalSchema(const semantic::TableInfo& table);
 
 }  // namespace minidb::exec

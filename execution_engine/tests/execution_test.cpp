@@ -32,7 +32,7 @@ namespace {
 
 using namespace td;
 
-/// SQL -> rows rendered as "v1|v2|...", sorted, plus the result itself.
+/// SQL -> filas convertidas a "v1|v2|...", ordenadas, más el resultado en sí.
 struct QueryRun {
     ResultSet result;
     std::vector<std::string> rows;
@@ -78,7 +78,7 @@ TEST(StorageEngineTest, OpensAllTablesAndCountsRecords) {
     EXPECT_EQ(data.engine->Table("CURSOS").RecordCount(), static_cast<std::uint64_t>(kCourses));
     EXPECT_EQ(data.engine->Table("matriculas").RecordCount(), static_cast<std::uint64_t>(kEnrollments));
     EXPECT_TRUE(data.engine->Table("estudiantes").Index() != nullptr);
-    EXPECT_TRUE(data.engine->Table("cursos").Index() == nullptr);  // VARCHAR primary key
+    EXPECT_TRUE(data.engine->Table("cursos").Index() == nullptr);  // clave primaria VARCHAR
     EXPECT_THROW((void)data.engine->Table("inexistente"), ExecError);
 }
 
@@ -91,7 +91,7 @@ TEST(StorageEngineTest, MissingFileIsAnErrorNotAnEmptyDatabase) {
 
 TEST(StorageEngineTest, FileThatDisagreesWithTheCatalogIsRejected) {
     Dataset& data = Data();
-    // A catalog that declares `edad` as FLOAT while the file stores an INT.
+    // Un catálogo que declara `edad` como FLOAT mientras el archivo guarda un INT.
     const auto wrong = semantic::CatalogManager::LoadFromCsvText(
         "TABLE,estudiantes,data/estudiantes.tbl\n"
         "COLUMN,estudiantes,id,INT,PK\n"
@@ -120,14 +120,14 @@ TEST(TableScannerTest, ReturnsEveryRecordWithItsTypesIntact) {
             seen[static_cast<std::size_t>(id)] = true;
             EXPECT_EQ(std::get<std::string>(t.values[1]), Name(id));
             EXPECT_EQ(std::get<std::int64_t>(t.values[2]), Age(id));
-            EXPECT_EQ(std::get<double>(t.values[3]), Grade(id));  // exact: stored as binary64
+            EXPECT_EQ(std::get<double>(t.values[3]), Grade(id));  // exacto: se guarda como binary64
             EXPECT_EQ(std::get<bool>(t.values[4]), Active(id));
             EXPECT_EQ(std::get<std::string>(t.values[5]), Career(id));
             ++total;
         }
     }
     EXPECT_EQ(total, static_cast<std::size_t>(kStudents));
-    EXPECT_GT(scanner.PagesRead(), 1u);  // 1200 rows do not fit in one page
+    EXPECT_GT(scanner.PagesRead(), 1u);  // 1200 filas no caben en una página
     EXPECT_TRUE(store.Pool().AllPagesUnpinned());
 }
 
@@ -164,18 +164,18 @@ TEST(ExecutorTest, RelationalOperatorsOnIntegers) {
 }
 
 TEST(ExecutorTest, FloatComparisonIsExactAndPromotesIntegers) {
-    // 13.7 has no exact binary form; stored and literal doubles must still match.
+    // 13.7 no tiene forma binaria exacta; el double guardado y el literal deben coincidir igual.
     QueryRun run = Query("SELECT id FROM estudiantes WHERE nota = 13.7;");
     EXPECT_EQ(run.rows, Expect(kStudents, [](int id) { return Grade(id) == 13.7; },
                                [](int id) { return std::to_string(id); }));
     EXPECT_FALSE(run.rows.empty());
 
-    // INT column against a FLOAT literal: the column is promoted (CastNode).
+    // Columna INT contra un literal FLOAT: la columna se promueve (CastNode).
     run = Query("SELECT id FROM estudiantes WHERE edad > 20.5;");
     EXPECT_EQ(run.rows, Expect(kStudents, [](int id) { return Age(id) > 20.5; },
                                [](int id) { return std::to_string(id); }));
 
-    // FLOAT column against an INT literal.
+    // Columna FLOAT contra un literal INT.
     run = Query("SELECT id FROM estudiantes WHERE nota >= 15;");
     EXPECT_EQ(run.rows, Expect(kStudents, [](int id) { return Grade(id) >= 15.0; },
                                [](int id) { return std::to_string(id); }));
@@ -200,13 +200,13 @@ TEST(ExecutorTest, StringAndBooleanPredicates) {
 }
 
 TEST(ExecutorTest, CompoundPredicatesAndPrecedence) {
-    // AND binds tighter than OR: a OR b AND c  ==  a OR (b AND c)
+    // AND tiene mayor precedencia que OR: a OR b AND c  ==  a OR (b AND c)
     QueryRun run = Query("SELECT id FROM estudiantes WHERE edad = 17 OR edad = 18 AND nota > 10;");
     EXPECT_EQ(run.rows, Expect(kStudents,
                                [](int id) { return Age(id) == 17 || (Age(id) == 18 && Grade(id) > 10); },
                                [](int id) { return std::to_string(id); }));
 
-    // The Lab 5 grammar has no parentheses: AND/OR precedence is the only grouping.
+    // La gramática del Lab 5 no tiene paréntesis: la precedencia AND/OR es la única agrupación.
     run = Query("SELECT nombre, nota FROM estudiantes WHERE edad < 18 OR edad > 30 AND activo = TRUE "
                 "AND carrera <> 'Fisica';");
     EXPECT_EQ(run.rows,
@@ -217,7 +217,7 @@ TEST(ExecutorTest, CompoundPredicatesAndPrecedence) {
                      [](int id) { return Name(id) + "|" + Fmt(Grade(id)); }));
     EXPECT_FALSE(run.rows.empty());
 
-    // Comparing two columns of different numeric type (INT vs FLOAT).
+    // Comparación de dos columnas de distinto tipo numérico (INT contra FLOAT).
     run = Query("SELECT id FROM estudiantes WHERE edad > nota AND activo = TRUE;");
     EXPECT_EQ(run.rows, Expect(kStudents, [](int id) { return Age(id) > Grade(id) && Active(id); },
                                [](int id) { return std::to_string(id); }));
@@ -236,20 +236,20 @@ TEST(ExecutorTest, ValidQueriesWithNoMatchesReturnZeroRows) {
 }
 
 TEST(ExecutorTest, NegativeLiteralsCompareCorrectly) {
-    // Every id, age and grade is >= 0: a negative bound keeps all rows.
+    // Todo id, edad y nota es >= 0: un límite negativo conserva todas las filas.
     QueryRun run = Query("SELECT id FROM estudiantes WHERE id > -1 AND nota >= -0.5;");
     EXPECT_EQ(run.rows.size(), static_cast<std::size_t>(kStudents));
 
-    // ...and an equality with a negative value matches nothing, without errors.
+    // ...y una igualdad con un valor negativo no coincide con nada, sin errores.
     run = Query("SELECT id FROM estudiantes WHERE edad = -5 OR nota < -0.1;");
     EXPECT_TRUE(run.rows.empty());
 
-    // A negative primary key still takes the index path and finds no row.
+    // Una clave primaria negativa sigue usando el índice y no encuentra filas.
     run = Query("SELECT * FROM estudiantes WHERE id = -7;");
     EXPECT_EQ(run.result.access_path, "IndexLookup(B+Tree)");
     EXPECT_TRUE(run.rows.empty());
 
-    // The smallest INT literal is accepted; one less is rejected by the semantic analyzer.
+    // Se acepta el literal INT más pequeño; uno menos lo rechaza el analizador semántico.
     run = Query("SELECT id FROM estudiantes WHERE edad > -2147483648;");
     EXPECT_EQ(run.rows.size(), static_cast<std::size_t>(kStudents));
     EXPECT_FALSE(semantic::RunPipeline("SELECT id FROM estudiantes WHERE edad > -2147483649;",
@@ -277,7 +277,7 @@ TEST(ExecutorTest, PrimaryKeyEqualityUsesTheIndexAndKeepsOtherConjuncts) {
     EXPECT_EQ(run.rows[0], "500|" + Name(500) + "|" + std::to_string(Age(500)) + "|" + Fmt(Grade(500)) +
                                "|" + (Active(500) ? "TRUE" : "FALSE") + "|" + Career(500));
 
-    // The literal on the left, and an extra conjunct that must still be enforced.
+    // El literal a la izquierda, y un conjunto adicional que igual debe cumplirse.
     run = Query("SELECT id FROM estudiantes WHERE 500 = id AND edad = " + std::to_string(Age(500)) + ";");
     EXPECT_EQ(run.result.access_path, "IndexLookup(B+Tree)");
     EXPECT_EQ(run.rows.size(), 1u);
@@ -285,7 +285,7 @@ TEST(ExecutorTest, PrimaryKeyEqualityUsesTheIndexAndKeepsOtherConjuncts) {
     EXPECT_EQ(run.result.access_path, "IndexLookup(B+Tree)");
     EXPECT_EQ(run.rows.size(), 0u);
 
-    // Under an OR the index would lose rows: it must NOT be used.
+    // Bajo un OR el índice perdería filas: NO debe usarse.
     run = Query("SELECT id FROM estudiantes WHERE id = 500 OR edad = 17;");
     EXPECT_EQ(run.result.access_path, "SeqScan");
     EXPECT_EQ(run.rows, Expect(kStudents, [](int id) { return id == 500 || Age(id) == 17; },
@@ -330,7 +330,7 @@ TEST(ConcurrencyTest, ManyThreadsRunningDifferentQueriesGetExactlyTheirOwnResult
         "SELECT id FROM estudiantes WHERE edad > 100;",
         "SELECT id FROM matriculas WHERE nota_final <= 5.5 OR semestre = '2025-1';",
     };
-    // Expected answers, computed once, single-threaded.
+    // Respuestas esperadas, calculadas una sola vez con un solo hilo.
     std::vector<std::vector<std::string>> expected;
     for (const auto& sql : sqls) expected.push_back(Query(sql).rows);
 
@@ -361,16 +361,16 @@ TEST(ConcurrencyTest, ExclusiveLockWaitsForRunningScans) {
     TableStore& store = Data().engine->Table("cursos");
     std::atomic<bool> writer_got_lock{false};
     std::optional<TableScanner> scanner;
-    scanner.emplace(store);  // holds the shared lock
+    scanner.emplace(store);  // mantiene el lock compartido
 
     std::thread writer([&] {
         const auto lock = store.LockExclusive();
         writer_got_lock = true;
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    EXPECT_FALSE(writer_got_lock.load());  // blocked while a reader is active
+    EXPECT_FALSE(writer_got_lock.load());  // bloqueado mientras haya un lector activo
 
-    scanner.reset();  // the reader finishes and releases its shared lock
+    scanner.reset();  // el lector termina y suelta su lock compartido
     writer.join();
     EXPECT_TRUE(writer_got_lock.load());
 }

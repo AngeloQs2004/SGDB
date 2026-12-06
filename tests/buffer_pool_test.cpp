@@ -13,7 +13,7 @@ namespace {
 
 using testing::TempDatabase;
 
-// --- LruReplacer ---------------------------------------------------------
+// --- LruReplacer -----------------------------------------------------------
 
 TEST(LruReplacerTest, EvictsTheLeastRecentlyUsedFrame) {
     LruReplacer replacer;
@@ -21,7 +21,7 @@ TEST(LruReplacerTest, EvictsTheLeastRecentlyUsedFrame) {
         replacer.SetEvictable(i, true);
         replacer.RecordAccess(i);
     }
-    // Access order was 0, 1, 2, so 0 is the oldest.
+    // El orden de acceso fue 0, 1, 2, así que 0 es el más antiguo.
     EXPECT_EQ(replacer.Evict(), std::optional<FrameId>{0});
     EXPECT_EQ(replacer.Evict(), std::optional<FrameId>{1});
     EXPECT_EQ(replacer.Evict(), std::optional<FrameId>{2});
@@ -34,7 +34,7 @@ TEST(LruReplacerTest, RecordAccessRefreshesRecency) {
         replacer.SetEvictable(i, true);
         replacer.RecordAccess(i);
     }
-    replacer.RecordAccess(0);  // 0 becomes the newest, so 1 is now the oldest
+    replacer.RecordAccess(0);  // 0 pasa a ser el más reciente, así que ahora 1 es el más antiguo
 
     EXPECT_EQ(replacer.Evict(), std::optional<FrameId>{1});
     EXPECT_EQ(replacer.Evict(), std::optional<FrameId>{2});
@@ -45,7 +45,7 @@ TEST(LruReplacerTest, NonEvictableFramesAreNeverVictims) {
     LruReplacer replacer;
     replacer.SetEvictable(0, true);
     replacer.SetEvictable(1, true);
-    replacer.SetEvictable(0, false);  // frame 0 gets pinned
+    replacer.SetEvictable(0, false);  // el frame 0 queda fijado
 
     EXPECT_EQ(replacer.Size(), 1u);
     EXPECT_EQ(replacer.Evict(), std::optional<FrameId>{1});
@@ -63,7 +63,7 @@ TEST(LruReplacerTest, SetEvictableIsIdempotent) {
     EXPECT_EQ(replacer.Size(), 0u);
 }
 
-// --- BufferPoolManager ---------------------------------------------------
+// --- BufferPoolManager -----------------------------------------------------
 
 class BufferPoolTest : public ::testing::Test {
 protected:
@@ -71,7 +71,7 @@ protected:
 
     BufferPoolTest() : temp_("buffer"), disk_(temp_.Path()), pool_(disk_, kFrames) {}
 
-    /// Allocates a page and stamps a recognisable value into it.
+    /// Reserva una página y escribe en ella un valor reconocible.
     PageId MakePage(std::uint32_t marker) {
         PageId page_id = kInvalidPageId;
         auto data = pool_.NewPage(page_id);
@@ -114,13 +114,13 @@ TEST_F(BufferPoolTest, ResidentPageIsAHitAndCausesNoDiskRead) {
 
     EXPECT_EQ(ReadMarker(page_id), 0xAAAAu);
 
-    EXPECT_EQ(pool_.Statistics().disk_reads, reads_before);  // served from RAM
+    EXPECT_EQ(pool_.Statistics().disk_reads, reads_before);  // servida desde RAM
     EXPECT_GT(pool_.Statistics().hits, 0u);
 }
 
 TEST_F(BufferPoolTest, EvictedPageIsAMissAndIsReadBackFromDisk) {
     const PageId first = MakePage(0x1111);
-    // Touch more pages than there are frames, forcing `first` out.
+    // Se tocan más páginas que frames, lo que obliga a expulsar `first`.
     for (std::size_t i = 0; i < kFrames + 2; ++i) {
         (void)MakePage(static_cast<std::uint32_t>(0x2000 + i));
     }
@@ -149,17 +149,17 @@ TEST_F(BufferPoolTest, PinCountRisesAndFalls) {
 
 TEST_F(BufferPoolTest, UnpinningAnUnpinnedPageThrows) {
     const PageId page_id = MakePage(1);
-    EXPECT_FALSE(pool_.UnpinPage(9999, false));  // not resident: reported, not fatal
+    EXPECT_FALSE(pool_.UnpinPage(9999, false));  // no residente: se informa, no es fatal
     EXPECT_THROW(pool_.UnpinPage(page_id, false), StorageError);
 }
 
-// The core guarantee of the criterion: a modified page must reach the disk
-// before its frame is handed to somebody else.
+// La garantía central del criterio: una página modificada debe llegar al disco
+// antes de que su frame se entregue a otro.
 TEST_F(BufferPoolTest, DirtyPageIsWrittenBeforeEviction) {
     const PageId target = MakePage(0xCAFE);
     const auto writes_before = pool_.Statistics().disk_writes;
 
-    // Fill the pool with other pages so `target` has to be evicted.
+    // Se llena el pool con otras páginas para que `target` tenga que ser expulsada.
     std::vector<PageId> others;
     for (std::size_t i = 0; i < kFrames; ++i) {
         others.push_back(MakePage(static_cast<std::uint32_t>(i)));
@@ -168,7 +168,7 @@ TEST_F(BufferPoolTest, DirtyPageIsWrittenBeforeEviction) {
     EXPECT_GT(pool_.Statistics().disk_writes, writes_before);
     EXPECT_EQ(pool_.GetPinCount(target), 0u);
 
-    // Read it back: the value survived only because the eviction wrote it out.
+    // Se vuelve a leer: el valor sobrevivió solo porque la expulsión lo escribió.
     EXPECT_EQ(ReadMarker(target), 0xCAFEu);
 }
 
@@ -179,11 +179,11 @@ TEST_F(BufferPoolTest, DirtyFlagIsNotLostWhenAnotherReaderUnpinsClean) {
     serialization::WriteU32(writer, 0, 0xBEEF);
     (void)pool_.FetchPage(page_id);
 
-    pool_.UnpinPage(page_id, true);   // the writer reports the change
-    pool_.UnpinPage(page_id, false);  // a reader unpins cleanly
+    pool_.UnpinPage(page_id, true);   // el escritor informa el cambio
+    pool_.UnpinPage(page_id, false);  // un lector desfija sin cambios
 
     pool_.FlushAllPages();
-    // Force the page out of RAM and read it from disk.
+    // Se fuerza la salida de la página de la RAM y se lee del disco.
     for (std::size_t i = 0; i < kFrames + 1; ++i) {
         (void)MakePage(static_cast<std::uint32_t>(i));
     }
@@ -194,12 +194,12 @@ TEST_F(BufferPoolTest, PinnedPageIsNeverEvicted) {
     std::vector<PageId> pinned;
     for (std::size_t i = 0; i < kFrames; ++i) {
         PageId page_id = kInvalidPageId;
-        (void)pool_.NewPage(page_id);  // deliberately left pinned
+        (void)pool_.NewPage(page_id);  // se deja fijada a propósito
         pinned.push_back(page_id);
     }
 
-    // Every frame is pinned, so there is no victim and the pool must say so
-    // rather than evict something it promised to keep.
+    // Todos los frames están fijados, así que no hay víctima y el pool debe decirlo
+    // en lugar de expulsar algo que prometió conservar.
     PageId overflow = kInvalidPageId;
     EXPECT_THROW((void)pool_.NewPage(overflow), StorageError);
     EXPECT_THROW((void)pool_.FetchPage(pinned[0] + 100), StorageError);
@@ -215,7 +215,7 @@ TEST_F(BufferPoolTest, EvictionFollowsLruOrder) {
     for (std::size_t i = 0; i < kFrames; ++i) {
         pages.push_back(MakePage(static_cast<std::uint32_t>(0x100 + i)));
     }
-    // Touch every page except the first, making it the least recently used.
+    // Se tocan todas las páginas menos la primera, que queda como la usada menos recientemente.
     for (std::size_t i = 1; i < pages.size(); ++i) {
         EXPECT_EQ(ReadMarker(pages[i]), 0x100u + i);
     }
@@ -223,7 +223,7 @@ TEST_F(BufferPoolTest, EvictionFollowsLruOrder) {
     const PageId newcomer = MakePage(0x999);
     EXPECT_EQ(pool_.GetPinCount(pages[0]), 0u);
 
-    // The oldest page left RAM; the others are still resident.
+    // La página más antigua salió de la RAM; las demás siguen residentes.
     const auto reads_before = pool_.Statistics().disk_reads;
     for (std::size_t i = 1; i < pages.size(); ++i) {
         (void)ReadMarker(pages[i]);
@@ -239,9 +239,9 @@ TEST_F(BufferPoolTest, FlushPageWritesWithoutEvicting) {
     pool_.UnpinPage(page_id, true);
 
     EXPECT_TRUE(pool_.FlushPage(page_id));
-    EXPECT_FALSE(pool_.FlushPage(4242));  // not resident
+    EXPECT_FALSE(pool_.FlushPage(4242));  // no residente
 
-    // Still in RAM: reading it causes no disk read.
+    // Sigue en RAM: leerla no provoca una lectura de disco.
     const auto reads_before = pool_.Statistics().disk_reads;
     EXPECT_EQ(ReadMarker(page_id), 0x5555u);
     EXPECT_EQ(pool_.Statistics().disk_reads, reads_before);
@@ -254,7 +254,7 @@ TEST_F(BufferPoolTest, FlushAllPagesPersistsEverything) {
     }
     pool_.FlushAllPages();
 
-    // Read the pages straight off the disk, bypassing the pool entirely.
+    // Se leen las páginas directamente del disco, sin pasar por el pool.
     std::array<std::byte, kPageSize> raw{};
     for (std::size_t i = 0; i < pages.size(); ++i) {
         disk_.ReadPage(pages[i], raw);
@@ -270,7 +270,7 @@ TEST_F(BufferPoolTest, DeletePageFreesTheFrameAndTheDiskPage) {
     EXPECT_EQ(pool_.GetPinCount(freed), 0u);
     EXPECT_EQ(disk_.FreePageHead(), freed);
 
-    // The page comes straight back from the free list.
+    // La página vuelve directamente de la lista libre.
     PageId reused = kInvalidPageId;
     (void)pool_.NewPage(reused);
     EXPECT_EQ(reused, freed);
@@ -286,8 +286,8 @@ TEST_F(BufferPoolTest, DeletePageRefusesWhilePinned) {
     EXPECT_TRUE(pool_.DeletePage(page_id));
 }
 
-// A workload larger than the pool: every page must still read back correctly,
-// which only happens if eviction and write-back are both right.
+// Una carga más grande que el pool: cada página debe leerse bien, lo que solo
+// ocurre si la expulsión y la escritura de vuelta son correctas.
 TEST_F(BufferPoolTest, WorkloadLargerThanThePoolStaysCorrect) {
     constexpr std::uint32_t kPages = 60;
     std::vector<PageId> pages;
@@ -321,7 +321,7 @@ TEST_F(BufferPoolTest, RejectsAZeroFramePool) {
     EXPECT_THROW(BufferPoolManager(disk_, 0), StorageError);
 }
 
-// --- PageGuard -----------------------------------------------------------
+// --- PageGuard -------------------------------------------------------------
 
 TEST_F(BufferPoolTest, GuardUnpinsWhenItGoesOutOfScope) {
     PageId page_id = kInvalidPageId;
@@ -375,7 +375,7 @@ TEST_F(BufferPoolTest, MovedGuardUnpinsExactlyOnce) {
 }  // namespace minidb
 
 // ---------------------------------------------------------------------------
-// Concurrency (added for the multi-threaded server)
+// Concurrencia (agregada para el servidor multihilo)
 // ---------------------------------------------------------------------------
 #include <atomic>
 #include <chrono>
@@ -387,7 +387,7 @@ namespace {
 TEST(BufferPoolConcurrencyTest, ManyReadersSeeTheCorrectBytesWhileEvicting) {
     testing::TempDatabase temp("concurrent_readers");
     DiskManager disk(temp.Path());
-    BufferPoolManager pool(disk, 8);  // far fewer frames than pages: forces eviction
+    BufferPoolManager pool(disk, 8);  // muchos menos frames que páginas: obliga a expulsar
 
     constexpr int kPages = 64;
     std::vector<PageId> ids;
@@ -432,7 +432,7 @@ TEST(BufferPoolConcurrencyTest, ManyReadersSeeTheCorrectBytesWhileEvicting) {
 TEST(BufferPoolConcurrencyTest, FetchWaitsForAFrameInsteadOfFailing) {
     testing::TempDatabase temp("fetch_waits");
     DiskManager disk(temp.Path());
-    BufferPoolManager pool(disk, 1);  // a single frame
+    BufferPoolManager pool(disk, 1);  // un solo frame
 
     PageId a = kInvalidPageId;
     PageId b = kInvalidPageId;
@@ -442,7 +442,7 @@ TEST(BufferPoolConcurrencyTest, FetchWaitsForAFrameInsteadOfFailing) {
     pool.UnpinPage(b, true);
     pool.SetFetchTimeout(std::chrono::milliseconds(3000));
 
-    // The only frame is pinned by this thread; a second thread must wait for it.
+    // Este hilo fijó el único frame; un segundo hilo debe esperarlo.
     PageGuard held = FetchGuarded(pool, a);
     std::atomic<bool> done{false};
     std::thread waiter([&] {
@@ -452,7 +452,7 @@ TEST(BufferPoolConcurrencyTest, FetchWaitsForAFrameInsteadOfFailing) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     EXPECT_FALSE(done.load());
     {
-        PageGuard release = std::move(held);  // unpin -> wakes the waiter
+        PageGuard release = std::move(held);  // desfijar -> despierta al que espera
     }
     waiter.join();
     EXPECT_TRUE(done.load());
@@ -471,7 +471,7 @@ TEST(BufferPoolConcurrencyTest, WaitIsBoundedSoItCannotDeadlock) {
     pool.UnpinPage(b, true);
     pool.SetFetchTimeout(std::chrono::milliseconds(150));
 
-    PageGuard held = FetchGuarded(pool, a);  // never released during the wait
+    PageGuard held = FetchGuarded(pool, a);  // nunca se libera durante la espera
     const auto start = std::chrono::steady_clock::now();
     EXPECT_THROW((void)pool.FetchPage(b), StorageError);
     const auto waited = std::chrono::steady_clock::now() - start;

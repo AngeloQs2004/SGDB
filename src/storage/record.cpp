@@ -30,8 +30,8 @@ void Record::Validate(const Schema& schema) const {
     for (std::size_t i = 0; i < values_.size(); ++i) {
         const Column& column = schema.GetColumn(i);
 
-        // No column type maps to a float: it only ever carries a computed
-        // distance. Rejecting it here is what keeps it out of the file.
+        // Ningún tipo de columna corresponde a un float: solo transporta una distancia
+        // calculada. Rechazarlo aquí es lo que lo mantiene fuera del archivo.
         if (std::holds_alternative<float>(values_[i])) {
             throw QueryError("La columna '" + column.name +
                              "' recibió un valor de coma flotante, que no es un tipo almacenable");
@@ -58,9 +58,9 @@ void Record::Validate(const Schema& schema) const {
             if (!std::holds_alternative<Vector>(values_[i])) {
                 throw QueryError("La columna '" + column.name + "' es VECTOR y recibió otro tipo");
             }
-            // The dimension is fixed by the schema: a table of vectors of
-            // different lengths could not be searched, because a distance is only
-            // defined between vectors of equal dimension.
+            // La dimensión la fija el esquema: una tabla de vectores de longitudes
+            // distintas no se podría consultar, porque una distancia solo está definida
+            // entre vectores de igual dimensión.
             const Vector& vector = std::get<Vector>(values_[i]);
             if (vector.size() != column.max_length) {
                 throw QueryError("La columna '" + column.name + "' es VECTOR(" +
@@ -72,8 +72,8 @@ void Record::Validate(const Schema& schema) const {
                 throw QueryError("La columna '" + column.name +
                                  "' es VARCHAR y recibió otro tipo");
             }
-            // The limit is in UTF-8 bytes, not characters: an accented Spanish
-            // string occupies more bytes than it has characters.
+            // El límite está en bytes UTF-8, no en caracteres: una cadena en español con
+            // tildes ocupa más bytes que caracteres.
             const std::string& text = std::get<std::string>(values_[i]);
             if (text.size() > column.max_length) {
                 throw QueryError("El valor de la columna '" + column.name + "' ocupa " +
@@ -117,10 +117,9 @@ void Record::SerializeTo(const Schema& schema, std::span<std::byte> destination)
                 offset += sizeof(std::int32_t);
                 break;
             case ColumnType::kVector: {
-                // A uint16 dimension followed by that many little-endian floats.
-                // The dimension is written even though the schema fixes it, so a
-                // record can be read back without consulting the catalog and a
-                // corrupted length is detectable.
+                // Una dimensión uint16 seguida de esa cantidad de floats en little endian. La
+                // dimensión se escribe aunque el esquema la fije, para que un registro se pueda
+                // leer sin consultar el catálogo y una longitud corrupta sea detectable.
                 const Vector& vector = std::get<Vector>(values_[i]);
                 serialization::WriteU16(destination, offset,
                                         static_cast<std::uint16_t>(vector.size()));

@@ -27,8 +27,9 @@ namespace {
 
 using minidb::Value;
 
-/// splitmix64: small, fast and, unlike std::uniform_int_distribution, identical on
-/// every compiler, so every machine generates exactly the same dataset.
+/// splitmix64: pequeño, rápido y, a diferencia de std::uniform_int_distribution,
+/// idéntico en todos los compiladores, así que toda máquina genera exactamente
+/// el mismo conjunto de datos.
 class Rng {
 public:
     explicit Rng(std::uint64_t seed) : state_(seed) {}
@@ -38,7 +39,7 @@ public:
         z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
         return z ^ (z >> 31);
     }
-    /// Uniform integer in [lo, hi].
+    /// Entero uniforme en [lo, hi].
     std::int64_t Range(std::int64_t lo, std::int64_t hi) {
         return lo + static_cast<std::int64_t>(Next() % static_cast<std::uint64_t>(hi - lo + 1));
     }
@@ -107,8 +108,8 @@ struct Counts {
     return row;
 }
 
-/// Row number `n` (1-based) of `table`, using the realistic generator for the three
-/// tables of the team's schema and a generic one for any other.
+/// Fila número `n` (desde 1) de `table`, con el generador realista para las tres
+/// tablas del esquema del equipo y uno genérico para cualquier otra.
 [[nodiscard]] std::vector<Value> MakeRow(const minidb::semantic::TableInfo& table, std::int64_t n,
                                          const Counts& counts, Rng& rng) {
     if (table.name == "estudiantes") {
@@ -117,7 +118,7 @@ struct Counts {
                     rng.Pick(kLastNames),
                 static_cast<std::int32_t>(rng.Range(17, 35)),
                 OneDecimal(rng, 200),
-                rng.Range(0, 9) < 8,  // 80 % active
+                rng.Range(0, 9) < 8,  // 80 % activos
                 std::string(rng.Pick(kCareers))};
     }
     if (table.name == "cursos") {

@@ -9,46 +9,47 @@
 
 namespace minidb {
 
-/// Persistent metadata for the single user table, stored on page 1.
+/// Metadatos persistentes de la tabla del archivo, guardados en la página 1.
 ///
-/// The system supports one table on purpose: a table list, a heap and an index
-/// per table, and name resolution in the engine would add real surface area
-/// without changing what the storage, buffer and index layers demonstrate.
-/// Because there is exactly one schema, records need no per-row type tags.
+/// Cada archivo guarda una sola tabla a propósito: una lista de tablas, un heap y
+/// un índice por tabla, y la resolución de nombres en el motor agregarían
+/// superficie real sin cambiar lo que demuestran las capas de almacenamiento,
+/// buffer e índice. Como hay exactamente un esquema, los registros no necesitan
+/// etiquetas de tipo por fila. (El Trabajo Final usa un archivo por tabla.)
 ///
-/// Page 1 layout:
+/// Formato de la página 1:
 ///
-///   offset  size    field
+///   offset  tam.    campo
 ///   ------  ------  --------------------------------------------------
 ///        0       1  page_type            kCatalog
-///        1       1  table_count          0 or 1
+///        1       1  table_count          0 o 1
 ///        2       2  column_count
 ///        4       2  primary_key_index
-///        6       2  reserved
+///        6       2  reservado
 ///        8       4  first_table_page_id
 ///       12       4  last_table_page_id
 ///       16       4  index_header_page_id
 ///       20       8  record_count
-///       28  2 + 32  table_name           length-prefixed, <= 32 bytes
-///       62   <= 304 columns              8 x (2 + 32 name, 1 type,
+///       28  2 + 32  table_name           con prefijo de longitud, <= 32 bytes
+///       62   <= 304 columnas             8 x (2 + 32 nombre, 1 tipo,
 ///                                             2 max_length, 1 flags)
 ///
-/// Worst case 366 bytes, comfortably inside one 4096-byte page.
+/// Peor caso 366 bytes, holgadamente dentro de una página de 4096 bytes.
 class Catalog {
 public:
-    /// Reads page 1. When `create` is true the page is allocated and
-    /// initialised empty; otherwise it must already exist.
+    /// Lee la página 1. Si `create` es true, la página se reserva y se inicializa
+    /// vacía; si no, ya debe existir.
     Catalog(BufferPoolManager& pool, bool create);
 
     [[nodiscard]] bool HasTable() const { return has_table_; }
     [[nodiscard]] const std::string& TableName() const { return table_name_; }
     [[nodiscard]] const Schema& GetSchema() const;
 
-    /// Registers the table. Throws QueryError when one already exists.
+    /// Registra la tabla. Lanza QueryError si ya existe una.
     void CreateTable(const std::string& name, const Schema& schema, PageId first_page_id,
                      PageId index_header_page_id);
 
-    /// Throws QueryError when `name` is not the table that exists.
+    /// Lanza QueryError cuando `name` no es la tabla que existe.
     void RequireTable(const std::string& name) const;
 
     [[nodiscard]] PageId FirstTablePageId() const { return first_table_page_id_; }
@@ -60,7 +61,7 @@ public:
     void IncrementRecordCount();
     void DecrementRecordCount();
 
-    /// Writes the in-memory metadata back to page 1.
+    /// Escribe en la página 1 los metadatos que están en memoria.
     void Flush();
 
 private:

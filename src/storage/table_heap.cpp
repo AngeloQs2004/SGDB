@@ -21,8 +21,8 @@ std::optional<SlotId> TableHeap::TryInsertInto(PageId page_id, std::span<const s
 
     std::optional<SlotId> slot = page.InsertRecord(bytes);
     if (!slot.has_value() && page.CompactableSpace() >= bytes.size() + TablePage::kSlotSize) {
-        // The page has room, just not in one piece: reclaim the holes left by
-        // deletes and shrinking updates, then retry.
+        // La página tiene espacio, solo que no en un bloque: se recuperan los huecos
+        // que dejaron los borrados y las actualizaciones que redujeron registros, y se reintenta.
         page.Compact();
         slot = page.InsertRecord(bytes);
     }
@@ -62,22 +62,22 @@ RecordId TableHeap::InsertRecord(const Record& record) {
     record.SerializeTo(schema, bytes);
 
     if (bytes.size() > TablePage::kMaxRecordSize) {
-        // Unreachable for any legal schema (8 columns of VARCHAR(255) is 2056
-        // bytes against a 4080-byte limit), but checked rather than assumed.
+        // Inalcanzable con cualquier esquema válido (8 columnas VARCHAR(255) son 2056
+        // bytes contra un límite de 4080), pero se comprueba en lugar de suponerlo.
         throw QueryError("El registro ocupa " + std::to_string(bytes.size()) +
                          " bytes y no cabe en una página");
     }
 
-    // The last page is where an append-heavy workload finds room, so try it
-    // first and keep the common case at one page access.
+    // La última página es donde una carga con muchas inserciones encuentra espacio,
+    // así que se prueba primero y el caso común queda en un solo acceso a página.
     const PageId last_page_id = catalog_.LastTablePageId();
     if (const auto slot = TryInsertInto(last_page_id, bytes)) {
         return RecordId{last_page_id, *slot};
     }
 
-    // Otherwise walk the chain looking for a page with reclaimable space. This
-    // is what puts pages emptied by DELETE back to work instead of letting the
-    // file grow.
+    // Si no, se recorre la cadena buscando una página con espacio recuperable. Esto
+    // es lo que vuelve a poner en uso las páginas vaciadas por borrados en lugar de
+    // dejar crecer el archivo.
     PageId page_id = catalog_.FirstTablePageId();
     while (page_id != kInvalidPageId) {
         if (page_id != last_page_id) {
@@ -89,7 +89,7 @@ RecordId TableHeap::InsertRecord(const Record& record) {
         page_id = TablePage(guard.Data()).NextPageId();
     }
 
-    // Every existing page is full: grow the table by one page.
+    // Todas las páginas existentes están llenas: la tabla crece en una página.
     const PageId fresh = AppendPage();
     const auto slot = TryInsertInto(fresh, bytes);
     if (!slot.has_value()) {
@@ -126,14 +126,14 @@ RecordId TableHeap::UpdateRecord(RecordId rid, const Record& record) {
         TablePage page(guard.Data());
         if (page.UpdateRecord(rid.slot_id, bytes)) {
             guard.MarkDirty();
-            return rid;  // stayed put, so the index needs no update
+            return rid;  // se quedó en su lugar, así que el índice no necesita actualizarse
         }
-        // UpdateRecord left the old version in place, so the record still
-        // exists while the new copy is being placed elsewhere.
+        // UpdateRecord dejó la versión anterior en su lugar, así que el registro sigue
+        // existiendo mientras la copia nueva se ubica en otra parte.
     }
 
-    // Relocate. Insert first, then remove the old copy: if the insert throws,
-    // the original is still there and nothing has been lost.
+    // Reubicar. Primero se inserta y luego se quita la copia anterior: si la
+    // inserción lanza, el original sigue ahí y no se perdió nada.
     const RecordId relocated = InsertRecord(record);
     if (!DeleteRecord(rid)) {
         throw StorageError("La reubicación dejó el registro original sin borrar");

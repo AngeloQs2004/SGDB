@@ -31,7 +31,7 @@ using exec::td::Data;
 using exec::td::Grade;
 using exec::td::kStudents;
 
-/// A server running in a background thread for the duration of one test.
+/// Un servidor que corre en un hilo de fondo mientras dura una prueba.
 class RunningServer {
 public:
     explicit RunningServer(std::size_t max_clients = 64) {
@@ -69,7 +69,7 @@ WireReply Ask(TcpClient& client, const std::string& sql) {
     return reply;
 }
 
-/// Raw connection for protocol-level abuse that TcpClient would never commit.
+/// Conexión cruda para abusar del protocolo de formas que TcpClient nunca haría.
 Fd RawConnect(std::uint16_t port) {
     Fd fd(::socket(AF_INET, SOCK_STREAM, 0));
     sockaddr_in address{};
@@ -97,7 +97,7 @@ std::set<std::string> IdsOf(const WireReply& reply) {
 }
 
 // ---------------------------------------------------------------------------
-// Protocol
+// Protocolo
 // ---------------------------------------------------------------------------
 
 TEST(ProtocolTest, ReplyRoundTripKeepsAwkwardCells) {
@@ -137,7 +137,7 @@ TEST(ProtocolTest, MalformedRepliesAreRejectedNotCrashed) {
     std::string why;
     EXPECT_FALSE(DecodeReply("", out, why));
     EXPECT_FALSE(DecodeReply("WAT\n", out, why));
-    EXPECT_FALSE(DecodeReply("OK\nTIME\t1\nROWS\t5\nPATH\tx\nCOLS\t1\nid\tINT\n1\n", out, why));  // 4 rows missing
+    EXPECT_FALSE(DecodeReply("OK\nTIME\t1\nROWS\t5\nPATH\tx\nCOLS\t1\nid\tINT\n1\n", out, why));  // faltan 4 filas
     EXPECT_FALSE(DecodeReply("OK\nTIME\t1\nROWS\t0\nPATH\tx\nCOLS\t0\n", out, why));
 }
 
@@ -153,7 +153,7 @@ TEST(ProtocolTest, RenderTableAlignsNumbersRightAndHandlesUtf8) {
 }
 
 // ---------------------------------------------------------------------------
-// Server
+// Servidor
 // ---------------------------------------------------------------------------
 
 TEST(ServerTest, AnswersAQueryAndTheDotCommand) {
@@ -194,7 +194,7 @@ TEST(ServerTest, LexicalSyntacticAndSemanticErrorsDoNotEndTheSession) {
     EXPECT_EQ(r.error_stage, "SEMANTICO");
     r = Ask(client, "   ");
     EXPECT_FALSE(r.ok);
-    // The same connection still serves a correct query.
+    // La misma conexión sigue atendiendo una consulta correcta.
     r = Ask(client, "SELECT id FROM estudiantes WHERE id = 3;");
     EXPECT_TRUE(r.ok);
     EXPECT_EQ(r.table.rows.size(), 1u);
@@ -223,7 +223,7 @@ TEST(ServerTest, ToleratesSeveralRequestsGluedIntoOneSegment) {
                               Frame("SELECT id FROM estudiantes WHERE id = 2;") +
                               Frame("SELECT id FROM estudiantes WHERE id = 3;");
     ASSERT_TRUE(SendAll(fd.Get(), glued.data(), glued.size()));
-    for (const char* expected : {"1", "2", "3"}) {  // replies arrive in order, one per request
+    for (const char* expected : {"1", "2", "3"}) {  // las respuestas llegan en orden, una por petición
         std::string payload;
         ASSERT_EQ(RecvFrame(fd.Get(), payload, kMaxReplyBytes), FrameStatus::kOk);
         WireReply reply;
@@ -237,17 +237,17 @@ TEST(ServerTest, SurvivesAbruptDisconnectsAndGarbage) {
     RunningServer server;
     TcpClient healthy = Connect(server.Port());
 
-    {   // closes right after sending a request, never reading the (large) reply
+    {   // cierra justo después de enviar una petición, sin leer la respuesta (grande)
         Fd fd = RawConnect(server.Port());
         const std::string frame = Frame("SELECT * FROM matriculas;");
         (void)SendAll(fd.Get(), frame.data(), frame.size());
     }
-    {   // announces 100 bytes, sends 10, vanishes
+    {   // anuncia 100 bytes, envía 10 y desaparece
         Fd fd = RawConnect(server.Port());
         const std::string partial = Frame(std::string(100, 'x')).substr(0, 14);
         (void)SendAll(fd.Get(), partial.data(), partial.size());
     }
-    {   // announces a 3 GB message
+    {   // anuncia un mensaje de 3 GB
         Fd fd = RawConnect(server.Port());
         const unsigned char header[4] = {0xC0, 0, 0, 0};
         (void)SendAll(fd.Get(), header, 4);
@@ -255,10 +255,10 @@ TEST(ServerTest, SurvivesAbruptDisconnectsAndGarbage) {
         ASSERT_EQ(RecvFrame(fd.Get(), payload, kMaxReplyBytes), FrameStatus::kOk);
         EXPECT_EQ(payload.rfind("ERROR\nPROTOCOLO", 0), 0u);
     }
-    {   // connects and leaves without a word
+    {   // se conecta y se va sin decir nada
         Fd fd = RawConnect(server.Port());
     }
-    {   // random bytes that are not valid SQL
+    {   // bytes aleatorios que no son SQL válido
         Fd fd = RawConnect(server.Port());
         const std::string junk = Frame(std::string("\x01\x02\xff\xfe;;;'\"", 9));
         (void)SendAll(fd.Get(), junk.data(), junk.size());
@@ -267,9 +267,9 @@ TEST(ServerTest, SurvivesAbruptDisconnectsAndGarbage) {
         EXPECT_EQ(payload.rfind("ERROR", 0), 0u);
     }
 
-    // The healthy client was never disturbed...
+    // El cliente sano nunca fue molestado...
     EXPECT_TRUE(Ask(healthy, "SELECT id FROM estudiantes WHERE id = 5;").ok);
-    // ...and the dead sessions are reaped: their threads end and are joined.
+    // ...y las sesiones muertas se recogen: sus hilos terminan y se unen (join).
     for (int i = 0; i < 100 && server.Server().Stats().active_clients > 1; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
@@ -303,8 +303,8 @@ TEST(ServerTest, SixClientsOnTheSameTableEachGetExactlyTheirOwnRows) {
         clients.emplace_back([&, c] {
             try {
                 TcpClient client = Connect(server.Port());
-                const int age = 17 + c;  // every client asks for a different age
-                // Rows that this client's query must return (and nobody else's).
+                const int age = 17 + c;  // cada cliente pide una edad distinta
+                // Filas que debe devolver la consulta de este cliente (y la de nadie más).
                 std::set<std::string> mine;
                 for (int id = 1; id <= kStudents; ++id)
                     if (Age(id) == age && Active(id)) mine.insert(std::to_string(id));
@@ -356,7 +356,7 @@ TEST(ServerTest, MixedWorkloadOnAllTablesWithErrorsAndDisconnectsInTheMiddle) {
         threads.emplace_back([&, t] {
             try {
                 for (int round = 0; round < 12; ++round) {
-                    TcpClient client = Connect(server.Port());  // connect / disconnect churn
+                    TcpClient client = Connect(server.Port());  // conectar / desconectar sin parar
                     for (std::size_t k = 0; k < good.size(); ++k) {
                         WireReply r;
                         std::string error;
@@ -365,7 +365,7 @@ TEST(ServerTest, MixedWorkloadOnAllTablesWithErrorsAndDisconnectsInTheMiddle) {
                         WireReply bad;
                         if (!client.Execute("SELECT nope FROM estudiantes;", bad, error) || bad.ok) ++wrong;
                     }
-                    if (round % 3 == 0) client.Close();  // vanish without .quit
+                    if (round % 3 == 0) client.Close();  // desaparece sin .quit
                 }
             } catch (const std::exception&) {
                 ++failed;

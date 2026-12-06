@@ -17,10 +17,10 @@ namespace minidb::net {
 
 struct ServerConfig {
     std::string bind_address = "0.0.0.0";
-    std::uint16_t port = 5432;       // 0 = let the OS pick (used by the tests)
-    std::size_t max_clients = 64;    // connections beyond this get an ERROR and are closed
+    std::uint16_t port = 5432;       // 0 = que el sistema operativo elija (lo usan las pruebas)
+    std::size_t max_clients = 64;    // las conexiones por encima de esto reciben un ERROR y se cierran
     bool use_indexes = true;
-    bool verbose = true;             // one log line per connection / statement
+    bool verbose = true;             // una línea de registro por conexión / sentencia
 };
 
 struct ServerStats {
@@ -31,20 +31,21 @@ struct ServerStats {
     std::size_t active_clients = 0;
 };
 
-/// Concurrent TCP server: one std::thread per connected client.
+/// Servidor TCP concurrente: un std::thread por cliente conectado.
 ///
-/// Each worker runs the pipeline of the specification on its own stack:
-///   recv frame -> Lexer -> Parser LL(1) -> Semantic analyser -> QueryExecutor -> send frame
-/// The only state the workers share is read-only (the semantic CatalogManager) or
-/// internally synchronised (StorageEngine: per-table shared_mutex and a buffer pool
-/// with its own mutex). The AST, the tuples and the result set are all local to
-/// the worker, so no lock is held while a query is being compiled, evaluated or
-/// while its reply is written to a slow client.
+/// Cada hilo ejecuta el pipeline del enunciado en su propia pila:
+///   recv trama -> Lexer -> Parser LL(1) -> Analizador semántico -> QueryExecutor -> send trama
+/// El único estado que comparten los hilos es de solo lectura (el CatalogManager
+/// semántico) o está sincronizado internamente (StorageEngine: shared_mutex por
+/// tabla y un buffer pool con su propio mutex). El AST, las tuplas y el conjunto
+/// de resultados son locales al hilo, así que no se mantiene ningún lock mientras
+/// se compila o evalúa una consulta, ni mientras su respuesta se escribe a un
+/// cliente lento.
 ///
-/// Failure isolation: an exception while serving a request becomes an ERROR reply
-/// and the session goes on; a broken or abruptly closed connection ends only that
-/// worker, whose socket is closed by RAII and whose thread is joined by the
-/// acceptor.
+/// Aislamiento de fallos: una excepción al atender una petición se convierte en
+/// una respuesta ERROR y la sesión sigue; una conexión rota o cerrada de golpe
+/// termina solo ese hilo, cuyo socket se cierra por RAII y cuyo hilo recoge
+/// (join) el aceptador.
 class TcpServer {
 public:
     TcpServer(ServerConfig config, const semantic::CatalogManager& catalog,
@@ -54,14 +55,14 @@ public:
     TcpServer(const TcpServer&) = delete;
     TcpServer& operator=(const TcpServer&) = delete;
 
-    /// Binds and listens. Throws std::runtime_error on failure.
+    /// Hace bind y listen. Lanza std::runtime_error si falla.
     void Start();
 
-    /// Accept loop: returns after Stop() or when `*external_stop` becomes non-zero
-    /// (set by a signal handler). Blocks the calling thread.
+    /// Ciclo de aceptación: termina después de Stop() o cuando `*external_stop` deja
+    /// de ser cero (lo fija un manejador de señal). Bloquea al hilo que lo llama.
     void Run(const volatile std::sig_atomic_t* external_stop = nullptr);
 
-    /// Asks Run() to finish. Safe to call from any thread.
+    /// Pide a Run() que termine. Se puede llamar desde cualquier hilo.
     void Stop() { stop_ = true; }
 
     [[nodiscard]] std::uint16_t Port() const { return port_; }

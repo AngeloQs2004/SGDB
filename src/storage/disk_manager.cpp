@@ -11,7 +11,7 @@
 namespace minidb {
 namespace {
 
-// Field offsets inside page 0. See the table in disk_manager.hpp.
+// Offsets de los campos dentro de la página 0. Ver la tabla en disk_manager.hpp.
 constexpr std::size_t kOffsetMagic = 0;
 constexpr std::size_t kOffsetVersion = 4;
 constexpr std::size_t kOffsetPageSize = 6;
@@ -19,7 +19,7 @@ constexpr std::size_t kOffsetPageCount = 8;
 constexpr std::size_t kOffsetFreePageHead = 12;
 constexpr std::size_t kOffsetCatalogPageId = 16;
 
-// Field offsets inside a page that sits on the free list.
+// Offsets de los campos dentro de una página que está en la lista libre.
 constexpr std::size_t kOffsetFreePageType = 0;
 constexpr std::size_t kOffsetNextFreePage = 4;
 
@@ -34,8 +34,8 @@ DiskManager::DiskManager(std::filesystem::path database_path) : path_(std::move(
         if (path_.has_parent_path()) {
             std::filesystem::create_directories(path_.parent_path());
         }
-        // Create the file first: fstream will not create a file opened for both
-        // reading and writing.
+        // Primero se crea el archivo: fstream no crea un archivo abierto a la vez para
+        // lectura y escritura.
         std::ofstream create(path_, std::ios::binary);
         if (!create) {
             throw StorageError("No se pudo crear la base de datos: " + path_.string());
@@ -56,8 +56,8 @@ DiskManager::DiskManager(std::filesystem::path database_path) : path_(std::move(
 }
 
 DiskManager::~DiskManager() {
-    // Best effort: a destructor must not throw. A caller that cares about
-    // durability calls Flush() explicitly, which Database does on shutdown.
+    // Mejor esfuerzo: un destructor no debe lanzar. Quien necesita durabilidad
+    // llama a Flush() de forma explícita.
     try {
         Flush();
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch)
@@ -68,7 +68,7 @@ DiskManager::~DiskManager() {
 }
 
 void DiskManager::CreateDatabase() {
-    page_count_ = 1;  // page 0 is the header itself
+    page_count_ = 1;  // la página 0 es la propia cabecera
     free_page_head_ = kInvalidPageId;
 
     Page header{};
@@ -165,9 +165,9 @@ void DiskManager::ValidatePageId(PageId page_id, const char* operation) const {
 void DiskManager::ReadRaw(PageId page_id, std::span<std::byte, kPageSize> destination) {
     const auto offset = static_cast<std::streamoff>(page_id) * static_cast<std::streamoff>(kPageSize);
 
-    // Seeking between a write and a read is required by the standard for a
-    // stream opened in both modes; doing it unconditionally keeps that
-    // guarantee no matter the previous operation.
+    // El estándar exige reposicionar entre una escritura y una lectura en un flujo
+    // abierto en ambos modos; hacerlo siempre mantiene esa garantía sin importar
+    // cuál fue la operación anterior.
     file_.seekg(offset, std::ios::beg);
     if (!file_) {
         file_.clear();
@@ -236,7 +236,7 @@ PageId DiskManager::AllocatePage() {
 
     const PageId fresh = page_count_;
     ++page_count_;
-    WriteRaw(fresh, blank);  // extends the file by exactly one page
+    WriteRaw(fresh, blank);  // agranda el archivo exactamente en una página
     header_dirty_ = true;
     return fresh;
 }
@@ -268,8 +268,8 @@ void DiskManager::Flush() {
 }
 
 std::uint64_t DiskManager::FileSize() {
-    // The size must reflect pages still sitting in the stream buffer, so flush
-    // before asking the filesystem.
+    // El tamaño debe reflejar las páginas que siguen en el búfer del flujo, así que
+    // se vacía antes de preguntarle al sistema de archivos.
     file_.flush();
     return std::filesystem::file_size(path_);
 }

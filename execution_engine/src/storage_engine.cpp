@@ -77,9 +77,9 @@ Schema MakePhysicalSchema(const semantic::TableInfo& table) {
 TableStore::TableStore(const semantic::TableInfo& info, const std::filesystem::path& path,
                        const StorageOptions& options)
     : info_(info), path_(path) {
-    // DiskManager creates a missing file. A server that silently invented an empty
-    // database because of a typo in the path would be far worse than one that
-    // refuses to start.
+    // DiskManager crea un archivo que no existe. Un servidor que inventara en
+    // silencio una base vacía por un error de tipeo en la ruta sería mucho peor que
+    // uno que se niega a arrancar.
     if (!std::filesystem::exists(path_)) {
         throw StorageError("No existe el archivo de datos de la tabla '" + info_.name + "': " +
                            path_.string() + " (ejecute db_populate para generarlo)");
@@ -182,8 +182,8 @@ TableScanner::TableScanner(const TableStore& store)
 
 bool TableScanner::NextBatch(std::vector<Tuple>& batch) {
     batch.clear();
-    // A page can be empty (all its records deleted) while later pages are not, so
-    // keep going until a page yields tuples or the chain ends.
+    // Una página puede estar vacía (todos sus registros borrados) aunque las
+    // siguientes no, así que se sigue hasta que una página entregue tuplas o se acabe la cadena.
     while (next_page_ != kInvalidPageId) {
         next_page_ = store_.Heap().ForEachRecordInPage(
             next_page_, [&](RecordId, Record record) { batch.push_back(store_.ToTuple(record)); });

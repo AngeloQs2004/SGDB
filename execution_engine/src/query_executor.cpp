@@ -15,8 +15,8 @@ using semantic::ColumnNode;
 using semantic::ExprNode;
 using semantic::LiteralNode;
 
-/// Looks for a conjunct `pk = <int literal>` reachable from the root through ANDs
-/// only (an OR above it would make the index lookup lose rows).
+/// Busca un conjunto `pk = <literal entero>` alcanzable desde la raíz solo a través
+/// de AND (un OR por encima haría que la búsqueda en el índice perdiera filas).
 [[nodiscard]] std::optional<std::int32_t> FindPrimaryKeyEquality(const ExprNode& expr,
                                                                  const semantic::ColumnInfo& pk) {
     const auto* binary = dynamic_cast<const BinaryExprNode*>(&expr);
@@ -83,7 +83,7 @@ ResultSet QueryExecutor::Execute(const semantic::SelectStmtNode& stmt) {
         result.columns.push_back({column->Resolved()->name, column->Resolved()->type.type});
     }
 
-    // Filter + project one tuple. Written once, used by both access paths.
+    // Filtra y proyecta una tupla. Se escribe una vez y lo usan ambas rutas de acceso.
     const auto consume = [&](const Tuple& tuple) {
         ++result.rows_scanned;
         if (where != nullptr && !ExpressionEvaluator::EvaluatePredicate(*where, tuple)) {

@@ -63,7 +63,7 @@ TcpServer::TcpServer(ServerConfig config, const semantic::CatalogManager& catalo
 
 TcpServer::~TcpServer() {
     stop_ = true;
-    // Unblock every worker stuck in recv() and wait for it.
+    // Desbloquea a todo hilo detenido en recv() y lo espera.
     std::list<std::unique_ptr<Worker>> workers;
     {
         const std::scoped_lock lock(workers_mutex_);
@@ -80,7 +80,7 @@ TcpServer::~TcpServer() {
 void TcpServer::Log(const std::string& line) const {
     if (!config_.verbose) return;
     const std::scoped_lock lock(log_mutex_);
-    std::cerr << line << std::endl;  // NOLINT: flush so interleaved lines stay whole
+    std::cerr << line << std::endl;  // NOLINT: se vacía para que las líneas intercaladas queden enteras
 }
 
 void TcpServer::Start() {
@@ -111,7 +111,7 @@ void TcpServer::Start() {
 void TcpServer::Run(const volatile std::sig_atomic_t* external_stop) {
     while (!stop_ && (external_stop == nullptr || *external_stop == 0)) {
         pollfd p{listener_.Get(), POLLIN, 0};
-        const int ready = ::poll(&p, 1, 200);  // wakes up regularly to notice a stop request
+        const int ready = ::poll(&p, 1, 200);  // despierta con regularidad para notar un pedido de parada
         if (ready > 0 && (p.revents & POLLIN) != 0) {
             AcceptOne();
         }
@@ -133,7 +133,7 @@ void TcpServer::ReapFinished() {
             }
         }
     }
-    // join() outside the lock; the thread has already finished its work.
+    // join() fuera del lock; el hilo ya terminó su trabajo.
     for (auto& worker : finished) {
         if (worker->thread.joinable()) worker->thread.join();
     }
@@ -143,7 +143,7 @@ void TcpServer::AcceptOne() {
     sockaddr_in peer{};
     socklen_t length = sizeof peer;
     Fd client(::accept(listener_.Get(), reinterpret_cast<sockaddr*>(&peer), &length));
-    if (!client.Valid()) return;  // EINTR, ECONNABORTED...: just try again on the next round
+    if (!client.Valid()) return;  // EINTR, ECONNABORTED...: se reintenta en la siguiente vuelta
     SetNoDelay(client.Get());
 
     const std::scoped_lock lock(workers_mutex_);
@@ -153,7 +153,7 @@ void TcpServer::AcceptOne() {
         ++rejected_;
         (void)SendFrame(client.Get(),
                         EncodeReply(MakeError("PROTOCOLO", "Servidor lleno: demasiados clientes conectados")));
-        return;  // `client` closes here
+        return;  // `client` se cierra aquí
     }
 
     auto worker = std::make_unique<Worker>();
@@ -204,7 +204,7 @@ void TcpServer::Serve(Worker& worker) {
         try {
             reply = HandleRequest(request, close_after);
         } catch (const std::exception& e) {
-            // Last line of defence: nothing a request does may take the worker down.
+            // Última línea de defensa: nada de lo que haga una petición puede tumbar al hilo.
             ++failed_;
             reply = EncodeReply(MakeError("EJECUCION", e.what()));
         } catch (...) {
@@ -222,8 +222,8 @@ void TcpServer::Serve(Worker& worker) {
     Log("[cliente " + std::to_string(worker.id) + "] sesión cerrada tras " + std::to_string(statements) +
         " sentencias");
     ::shutdown(fd, SHUT_RDWR);
-    // The descriptor itself is closed when the acceptor reaps this worker (<= 200 ms
-    // later): resetting it here would race with Stop() shutting sockets down.
+    // El descriptor se cierra cuando el aceptador recoge este hilo (<= 200 ms
+    // después): cerrarlo aquí competiría con Stop() mientras apaga los sockets.
     worker.done = true;
 }
 
@@ -270,7 +270,7 @@ std::string TcpServer::HandleRequest(const std::string& request, bool& close_aft
                 break;
             case semantic::Stage::kSyntax:
                 stage = "SINTACTICO";
-                // El mensaje del parser ya incluye la linea y la columna.
+                // El mensaje del parser ya incluye la línea y la columna.
                 for (const auto& e : pipeline.parse.errors) add(e.message);
                 break;
             case semantic::Stage::kTranslation:

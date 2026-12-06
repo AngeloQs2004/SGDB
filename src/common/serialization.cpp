@@ -8,9 +8,9 @@
 namespace minidb::serialization {
 namespace {
 
-/// Single place where a range is validated, so no helper can write past the end
-/// of a page. Throwing here turns an offset bug into a loud failure instead of
-/// silent file corruption.
+/// Único lugar donde se valida un rango, para que ninguna función auxiliar pueda
+/// escribir más allá del final de una página. Lanzar aquí convierte un error de
+/// offset en un fallo visible en lugar de una corrupción silenciosa del archivo.
 void CheckRange(std::size_t buffer_size, std::size_t offset, std::size_t length) {
     if (offset > buffer_size || length > buffer_size - offset) {
         throw StorageError("Acceso fuera de rango al serializar: offset " + std::to_string(offset) +
@@ -19,7 +19,7 @@ void CheckRange(std::size_t buffer_size, std::size_t offset, std::size_t length)
     }
 }
 
-/// Writes `length` low-order bytes of `value`, least significant byte first.
+/// Escribe los `length` bytes de menor orden de `value`, primero el menos significativo.
 void WriteLittleEndian(std::span<std::byte> buffer, std::size_t offset, std::uint64_t value,
                        std::size_t length) {
     CheckRange(buffer.size(), offset, length);
@@ -58,8 +58,8 @@ void WriteU64(std::span<std::byte> buffer, std::size_t offset, std::uint64_t val
 }
 
 void WriteI32(std::span<std::byte> buffer, std::size_t offset, std::int32_t value) {
-    // Two's complement is preserved by reinterpreting the bit pattern as
-    // unsigned; ReadI32 undoes it symmetrically.
+    // El complemento a dos se conserva reinterpretando el patrón de bits como sin
+    // signo; ReadI32 lo deshace de forma simétrica.
     WriteLittleEndian(buffer, offset, static_cast<std::uint32_t>(value), sizeof(value));
 }
 

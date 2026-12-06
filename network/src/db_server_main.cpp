@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    std::signal(SIGPIPE, SIG_IGN);  // a write to a vanished client must be an error, not a crash
+    std::signal(SIGPIPE, SIG_IGN);  // escribir a un cliente que desapareció debe ser un error, no una caída
     struct sigaction action{};
     action.sa_handler = OnSignal;
     sigemptyset(&action.sa_mask);

@@ -48,8 +48,8 @@ IoStatus RecvAll(int fd, void* data, std::size_t length) {
             return IoStatus::kError;
         }
         if (n == 0) {
-            // Closing between two messages is a normal goodbye; closing in the
-            // middle of one is a truncated message.
+            // Cerrar entre dos mensajes es una despedida normal; cerrar a mitad de uno es un
+            // mensaje truncado.
             return received == 0 ? IoStatus::kClosed : IoStatus::kError;
         }
         received += static_cast<std::size_t>(n);

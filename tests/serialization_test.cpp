@@ -58,7 +58,7 @@ TEST_F(SerializationTest, SignedRoundTripCoversNegativeAndExtremes) {
 }
 
 TEST_F(SerializationTest, ByteOrderIsLittleEndian) {
-    WriteU32(buffer_, 0, 0x44494E4D);  // "MIND" reversed, so bytes read M I N D
+    WriteU32(buffer_, 0, 0x44494E4D);  // "MIND" al revés, para que los bytes se lean M I N D
 
     EXPECT_EQ(std::to_integer<std::uint8_t>(page_[0]), 0x4D);  // 'M'
     EXPECT_EQ(std::to_integer<std::uint8_t>(page_[1]), 0x4E);  // 'N'
@@ -97,11 +97,11 @@ TEST_F(SerializationTest, MaximumVarcharRoundTrip) {
     EXPECT_EQ(ReadString(const_buffer_, 0), value);
 }
 
-// VARCHAR(n) counts UTF-8 bytes, not characters. The demo data is accented
-// Spanish, so this distinction is load-bearing.
+// VARCHAR(n) cuenta bytes UTF-8, no caracteres. Los datos de la demo están en
+// español con tildes, así que esta distinción es fundamental.
 TEST_F(SerializationTest, AccentedStringIsMeasuredInBytes) {
     const std::string career = "Ciencia de la Computación";
-    ASSERT_EQ(career.size(), 26u);  // 25 characters, 26 bytes
+    ASSERT_EQ(career.size(), 26u);  // 25 caracteres, 26 bytes
 
     WriteString(buffer_, 0, career);
     EXPECT_EQ(ReadU16(const_buffer_, 0), 26u);
@@ -133,8 +133,8 @@ TEST_F(SerializationTest, ReadingPastTheEndThrows) {
     EXPECT_THROW((void)ReadU16(const_buffer_, kPageSize), StorageError);
 }
 
-// A length prefix that claims more bytes than the page holds must be rejected
-// rather than read out of bounds. This is the shape a corrupt page takes.
+// Un prefijo de longitud que declara más bytes de los que tiene la página debe
+// rechazarse en lugar de leer fuera de límites. Así se ve una página corrupta.
 TEST_F(SerializationTest, CorruptLengthPrefixThrows) {
     WriteU16(buffer_, kPageSize - 4, 0xFFFF);
     EXPECT_THROW((void)ReadString(const_buffer_, kPageSize - 4), StorageError);

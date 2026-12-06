@@ -14,10 +14,10 @@ find_package(Threads REQUIRED)
 option(MINIDB_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(MINIDB_BUILD_TESTS "Build the unit and integration tests" ON)
 
-# Warnings applied to every target. -Wconversion and -Wsign-conversion are
-# deliberately enabled: this codebase does a lot of narrowing arithmetic on page
-# offsets (size_t -> uint16_t), and those are exactly the warnings that catch
-# slot-directory bugs.
+# Advertencias aplicadas a todos los targets. -Wconversion y -Wsign-conversion
+# se activan a propósito: el código hace mucha aritmética con conversiones de
+# estrechamiento sobre offsets de página (size_t -> uint16_t), y esas son
+# justamente las advertencias que detectan errores en el directorio de ranuras.
 add_library(minidb_warnings INTERFACE)
 target_compile_options(minidb_warnings INTERFACE
     -Wall
@@ -28,7 +28,7 @@ target_compile_options(minidb_warnings INTERFACE
     -Wsign-conversion
     -Wnull-dereference)
 
-# Sanitizers live here instead of a dedicated cmake/ module: it is four lines.
+# Los sanitizers van aquí y no en un módulo cmake/ aparte: son cuatro líneas.
 add_library(minidb_sanitizers INTERFACE)
 if(MINIDB_ENABLE_SANITIZERS)
     target_compile_options(minidb_sanitizers INTERFACE
@@ -143,8 +143,8 @@ if(MINIDB_BUILD_TESTS)
     enable_testing()
     include(GoogleTest)
 
-    # Each test file becomes its own CTest target so a failure names the
-    # component that broke.
+    # Cada archivo de prueba es su propio target de CTest, para que un fallo indique
+    # qué componente se rompió.
     set(MINIDB_TEST_SOURCES
         tests/serialization_test.cpp
         tests/disk_manager_test.cpp
@@ -184,10 +184,10 @@ if(MINIDB_BUILD_TESTS)
         add_executable(${test_name} ${test_source})
         target_include_directories(${test_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
         target_link_libraries(${test_name} PRIVATE minidb_core GTest::gtest_main)
-        # PRE_TEST enumerates the cases when ctest runs rather than at build
-        # time. The default POST_BUILD mode races with parallel builds and can
-        # silently register a stale, partial list of tests, which would hide
-        # failures.
+        # PRE_TEST enumera los casos cuando corre ctest y no al compilar. El modo por
+        # defecto, POST_BUILD, compite con las compilaciones en paralelo y puede
+        # registrar en silencio una lista de pruebas vieja o incompleta, lo que
+        # ocultaría fallos.
         gtest_discover_tests(${test_name} DISCOVERY_MODE PRE_TEST)
     endforeach()
 endif()

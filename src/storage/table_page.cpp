@@ -10,14 +10,14 @@
 namespace minidb {
 namespace {
 
-// Header field offsets. See the layout table in table_page.hpp.
+// Offsets de los campos de la cabecera. Ver la tabla de formato en table_page.hpp.
 constexpr std::size_t kOffsetPageType = 0;
 constexpr std::size_t kOffsetSlotCount = 2;
 constexpr std::size_t kOffsetRecordCount = 4;
 constexpr std::size_t kOffsetFreeSpaceEnd = 6;
 constexpr std::size_t kOffsetNextPageId = 8;
 
-/// A slot whose offset is 0 is free; see the sentinel note in the header.
+/// Una ranura cuyo offset es 0 está libre; ver la nota del centinela en el header.
 constexpr std::uint16_t kFreeSlotOffset = 0;
 
 }  // namespace
@@ -96,8 +96,8 @@ bool TablePage::HasSpaceFor(std::size_t record_size) const {
     if (record_size > kMaxRecordSize) {
         return false;
     }
-    // Reusing a free slot costs only the record bytes; a new slot also costs a
-    // directory entry.
+    // Reutilizar una ranura libre solo cuesta los bytes del registro; una ranura
+    // nueva además cuesta una entrada del directorio.
     const std::size_t needed = FindFreeSlot().has_value() ? record_size : record_size + kSlotSize;
     return FreeSpace() >= needed;
 }
@@ -170,26 +170,26 @@ bool TablePage::UpdateRecord(SlotId slot_id, std::span<const std::byte> record) 
     const std::uint16_t old_offset = SlotOffset(slot_id);
     const std::uint16_t old_length = SlotLength(slot_id);
 
-    // Same size or smaller: overwrite in place. Any leftover bytes become a hole
-    // that Compact reclaims later. The slot id is untouched, so the index does
-    // not need to know.
+    // Mismo tamaño o menor: se sobrescribe en el lugar. Los bytes sobrantes quedan
+    // como un hueco que Compact recupera después. El id de la ranura no cambia, así
+    // que el índice no necesita enterarse.
     if (record.size() <= old_length) {
         std::memcpy(page_.data() + old_offset, record.data(), record.size());
         SetSlot(slot_id, old_offset, static_cast<std::uint16_t>(record.size()));
         return true;
     }
 
-    // Bigger: try to append the new version into the free gap, leaving the old
-    // bytes as a hole.
+    // Más grande: se intenta agregar la versión nueva en el hueco libre, dejando los
+    // bytes antiguos como un hueco.
     if (FreeSpace() >= record.size()) {
         const std::uint16_t offset = AppendData(record);
         SetSlot(slot_id, offset, static_cast<std::uint16_t>(record.size()));
         return true;
     }
 
-    // Not enough contiguous room: reclaim the holes and try once more. The old
-    // bytes must be copied out first, because Compact is about to move or erase
-    // them and they are still needed if the retry fails.
+    // No hay espacio contiguo suficiente: se recuperan los huecos y se intenta una
+    // vez más. Los bytes antiguos se copian antes, porque Compact está por moverlos
+    // o borrarlos y todavía hacen falta si el reintento falla.
     const std::vector<std::byte> old_bytes(page_.data() + old_offset,
                                            page_.data() + old_offset + old_length);
 
@@ -204,9 +204,9 @@ bool TablePage::UpdateRecord(SlotId slot_id, std::span<const std::byte> record) 
         return true;
     }
 
-    // The record genuinely does not fit in this page. Put the old version back
-    // so the caller sees an unchanged record and can relocate it elsewhere.
-    // Space is guaranteed: the record was live here a moment ago.
+    // El registro de verdad no cabe en esta página. Se repone la versión anterior
+    // para que quien llama vea el registro sin cambios y pueda reubicarlo en otro
+    // lugar. Hay espacio garantizado: el registro estaba vivo aquí hace un momento.
     const std::uint16_t restored = AppendData(old_bytes);
     SetSlot(slot_id, restored, old_length);
     SetRecordCount(static_cast<std::uint16_t>(RecordCount() + 1));
@@ -225,9 +225,9 @@ bool TablePage::DeleteRecord(SlotId slot_id) {
 void TablePage::Compact() {
     const SlotId slots = SlotCount();
 
-    // Copy the live records out, then lay them back down packed against the end
-    // of the page. Going through a scratch buffer keeps the logic obvious and
-    // avoids overlapping-copy subtleties; a page is only 4 KB.
+    // Se copian afuera los registros vivos y luego se vuelven a colocar juntos
+    // contra el final de la página. Pasar por un búfer auxiliar mantiene la lógica
+    // clara y evita sutilezas de copias solapadas; una página mide solo 4 KB.
     struct LiveRecord {
         SlotId slot_id;
         std::vector<std::byte> bytes;
@@ -245,14 +245,14 @@ void TablePage::Compact() {
                                                   page_.data() + offset + length)});
     }
 
-    // Clear the data region only; the header and directory stay where they are.
+    // Se limpia solo la zona de datos; la cabecera y el directorio quedan donde están.
     std::fill(page_.begin() + static_cast<std::ptrdiff_t>(FreeSpaceBegin()), page_.end(),
               std::byte{0});
     SetFreeSpaceEnd(static_cast<std::uint16_t>(kPageSize));
 
     for (const LiveRecord& record : live) {
         const std::uint16_t offset = AppendData(record.bytes);
-        // Slot ids are preserved, which is what keeps hash index entries valid.
+        // Los ids de ranura se conservan, y eso mantiene válidas las entradas del índice.
         SetSlot(record.slot_id, offset, static_cast<std::uint16_t>(record.bytes.size()));
     }
 }

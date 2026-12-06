@@ -11,38 +11,40 @@
 
 namespace minidb {
 
-/// Owns the database file and reads/writes it exclusively in whole 4096-byte
-/// pages. This is the only class in the system that touches a std::fstream.
+/// Es dueño del archivo de base de datos y lo lee y escribe exclusivamente en
+/// páginas completas de 4096 bytes. Es la única clase del sistema que toca un
+/// std::fstream.
 ///
-/// Page 0 is the file header and belongs to the DiskManager alone: it holds the
-/// allocator's own bookkeeping (page count and free-list head). Every other page
-/// reaches callers through the BufferPoolManager. Keeping page 0 private is what
-/// avoids a circular dependency between the allocator and the buffer pool.
+/// La página 0 es la cabecera del archivo y pertenece solo al DiskManager: guarda
+/// la contabilidad del asignador (número de páginas y cabeza de la lista libre).
+/// Todas las demás páginas llegan a quien las pide a través del BufferPoolManager.
+/// Mantener privada la página 0 es lo que evita una dependencia circular entre el
+/// asignador y el buffer pool.
 ///
-/// On-disk layout of page 0 (little-endian):
+/// Formato en disco de la página 0 (little endian):
 ///
-///   offset  size  field
+///   offset  tam.  campo
 ///   ------  ----  -----------------------------------------------
-///        0     4  magic_number      0x444E494D, reads as "MIND" on disk
+///        0     4  magic_number      0x444E494D, se lee como "MIND" en disco
 ///        4     2  format_version    1
 ///        6     2  page_size         4096
-///        8     4  page_count        total pages in the file
-///       12     4  free_page_head    head of the free list, or kInvalidPageId
-///       16     4  catalog_page_id   always 1
-///       20  4076  zero padding
+///        8     4  page_count        total de páginas del archivo
+///       12     4  free_page_head    cabeza de la lista libre, o kInvalidPageId
+///       16     4  catalog_page_id   siempre 1
+///       20  4076  relleno de ceros
 ///
-/// A freed page becomes a node of an intrusive singly-linked list, so the free
-/// list costs no extra pages:
+/// Una página liberada se convierte en un nodo de una lista simplemente enlazada
+/// intrusiva, así que la lista libre no cuesta páginas extra:
 ///
-///   offset  size  field
+///   offset  tam.  campo
 ///   ------  ----  -----------------------------------------------
 ///        0     1  page_type         kFree
-///        1     3  reserved
+///        1     3  reservado
 ///        4     4  next_free_page_id
 class DiskManager {
 public:
-    /// Opens `database_path`, creating and initialising it if it does not exist.
-    /// Throws StorageError if the file exists but is not a valid database.
+    /// Abre `database_path` y, si no existe, lo crea e inicializa. Lanza StorageError
+    /// si el archivo existe pero no es una base de datos válida.
     explicit DiskManager(std::filesystem::path database_path);
 
     ~DiskManager();
@@ -52,25 +54,25 @@ public:
     DiskManager(DiskManager&&) = delete;
     DiskManager& operator=(DiskManager&&) = delete;
 
-    /// Reads exactly kPageSize bytes. A short read means the file is truncated
-    /// and raises StorageError rather than leaving the buffer half-filled.
+    /// Lee exactamente kPageSize bytes. Una lectura incompleta significa que el
+    /// archivo está truncado y lanza StorageError en lugar de dejar el búfer a medias.
     void ReadPage(PageId page_id, std::span<std::byte, kPageSize> destination);
 
-    /// Writes exactly kPageSize bytes.
+    /// Escribe exactamente kPageSize bytes.
     void WritePage(PageId page_id, std::span<const std::byte, kPageSize> source);
 
-    /// Returns a zeroed page, reusing a freed one when the free list is not
-    /// empty and extending the file otherwise. Reuse is what keeps the file from
-    /// growing forever across delete/insert cycles.
+    /// Devuelve una página en ceros: reutiliza una liberada si la lista libre no está
+    /// vacía y, si no, agranda el archivo. Reutilizar es lo que evita que el archivo
+    /// crezca para siempre en ciclos de borrado e inserción.
     [[nodiscard]] PageId AllocatePage();
 
-    /// Returns a page to the free list. Page 0 can never be freed.
+    /// Devuelve una página a la lista libre. La página 0 nunca se puede liberar.
     void DeallocatePage(PageId page_id);
 
-    /// Persists the header and flushes the stream to the operating system.
+    /// Guarda la cabecera y vacía el flujo hacia el sistema operativo.
     void Flush();
 
-    /// Real size of the file on disk, in bytes. Always a multiple of kPageSize.
+    /// Tamaño real del archivo en disco, en bytes. Siempre es múltiplo de kPageSize.
     [[nodiscard]] std::uint64_t FileSize();
 
     [[nodiscard]] PageId PageCount() const { return page_count_; }
@@ -79,8 +81,8 @@ public:
 
     [[nodiscard]] const std::filesystem::path& Path() const { return path_; }
 
-    /// True when this run created the file, so upper layers know they still have
-    /// to lay out the catalog.
+    /// True cuando esta ejecución creó el archivo, para que las capas superiores
+    /// sepan que todavía tienen que preparar el catálogo.
     [[nodiscard]] bool WasCreated() const { return was_created_; }
 
 private:

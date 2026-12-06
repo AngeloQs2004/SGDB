@@ -49,7 +49,7 @@ bool ExpressionEvaluator::Compare(BinaryOp op, const Datum& left, const Datum& r
         return Apply(op, AsDouble(left) <=> AsDouble(right));
     }
     if (std::holds_alternative<std::string>(left) && std::holds_alternative<std::string>(right)) {
-        // Byte-wise, like Phase 1's CompareValues: UTF-8 code unit order.
+        // Byte a byte, como CompareValues de la Fase 1: orden de unidades de código UTF-8.
         return Apply(op, std::get<std::string>(left) <=> std::get<std::string>(right));
     }
     if (std::holds_alternative<bool>(left) && std::holds_alternative<bool>(right)) {
@@ -68,7 +68,7 @@ Datum ExpressionEvaluator::Evaluate(const semantic::ExprNode& expr, const Tuple&
         if (info == nullptr) {
             throw ExecError("La columna '" + column->Name() + "' no fue resuelta por el análisis semántico");
         }
-        // Ordinals are 1-based in the catalog.
+        // Los ordinales empiezan en 1 en el catálogo.
         if (info->ordinal == 0 || info->ordinal > tuple.values.size()) {
             throw ExecError("La columna '" + info->name + "' está fuera de la tupla leída de disco");
         }
@@ -88,7 +88,7 @@ Datum ExpressionEvaluator::Evaluate(const semantic::ExprNode& expr, const Tuple&
     }
 
     if (const auto* binary = dynamic_cast<const semantic::BinaryExprNode*>(&expr)) {
-        // Post-order: both operands first, then the operator.
+        // Postorden: primero ambos operandos y luego el operador.
         const Datum left = Evaluate(binary->Left(), tuple);
         const Datum right = Evaluate(binary->Right(), tuple);
 

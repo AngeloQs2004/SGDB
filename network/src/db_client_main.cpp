@@ -23,10 +23,10 @@ namespace {
 using minidb::net::TcpClient;
 using minidb::net::WireReply;
 
-/// A statement ends when its last non-blank character is ';'. Quotes are not
-/// tracked on purpose: with an unterminated string ('abc ...;) the statement is
-/// still sent, so the server reports the lexical error instead of the REPL waiting
-/// forever for a closing quote.
+/// Una sentencia termina cuando su último carácter no blanco es ';'. Las comillas
+/// no se siguen a propósito: con una cadena sin cerrar ('abc ...;) la sentencia se
+/// envía igual, así el servidor informa el error léxico en lugar de que el REPL
+/// espere para siempre una comilla de cierre.
 bool EndsStatement(const std::string& text) {
     const auto last = text.find_last_not_of(" \t\r\n");
     return last != std::string::npos && text[last] == ';';
@@ -38,7 +38,7 @@ std::string Trim(const std::string& s) {
     return s.substr(a, s.find_last_not_of(" \t\r\n") - a + 1);
 }
 
-/// Sends one statement and prints the outcome. Returns false if the connection died.
+/// Envía una sentencia e imprime el resultado. Devuelve false si la conexión murió.
 bool Run(TcpClient& client, const std::string& sql, std::size_t max_rows, bool& had_error) {
     const auto started = std::chrono::steady_clock::now();
     WireReply reply;

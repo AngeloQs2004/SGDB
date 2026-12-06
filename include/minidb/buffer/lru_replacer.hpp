@@ -9,43 +9,43 @@
 
 namespace minidb {
 
-/// Least Recently Used victim selection for the buffer pool.
+/// Selección de víctima LRU (menos usado recientemente) para el buffer pool.
 ///
-/// The rubric accepts LRU, Clock or FIFO; LRU is chosen because it is the
-/// easiest of the three to explain and to observe in a demo.
+/// La rúbrica acepta LRU, Clock o FIFO; se eligió LRU porque es el más fácil de
+/// los tres de explicar y de observar en una demostración.
 ///
-/// A std::list holds the evictable frames in access order and a hash map gives
-/// O(1) access to each frame's position in that list, so every operation is
-/// constant time without any clever tricks.
+/// Una std::list guarda los frames expulsables en orden de acceso y un mapa hash
+/// da acceso O(1) a la posición de cada frame en esa lista, así que cada
+/// operación es de tiempo constante sin trucos.
 ///
-///   front of the list = most recently used
-///   back of the list  = least recently used, and therefore the next victim
+///   frente de la lista = usado más recientemente
+///   final de la lista  = usado menos recientemente, y por tanto la próxima víctima
 ///
-/// Only frames marked evictable are tracked. A pinned frame is simply absent
-/// from the structure, which is what makes "a pinned page is never replaced"
-/// true by construction rather than by a check.
+/// Solo se registran los frames marcados como expulsables. Un frame fijado
+/// simplemente no está en la estructura, y eso hace que "una página fijada nunca
+/// se reemplaza" sea cierto por construcción y no por una comprobación.
 class LruReplacer {
 public:
-    /// Records a use of `frame_id`, moving it to the most-recently-used end.
-    /// Frames not currently evictable are ignored.
+    /// Registra un uso de `frame_id` y lo mueve al extremo de más reciente.
+    /// Se ignoran los frames que en ese momento no son expulsables.
     void RecordAccess(FrameId frame_id);
 
-    /// Adds the frame to the victim pool, or removes it from it. Called when a
-    /// page's pin count reaches zero or rises above it.
+    /// Agrega el frame al grupo de víctimas o lo quita de él. Se llama cuando el
+    /// pin count de una página llega a cero o sube desde cero.
     void SetEvictable(FrameId frame_id, bool evictable);
 
-    /// Removes and returns the least recently used frame, or std::nullopt when
-    /// every frame is pinned.
+    /// Quita y devuelve el frame usado menos recientemente, o std::nullopt cuando
+    /// todos los frames están fijados.
     [[nodiscard]] std::optional<FrameId> Evict();
 
-    /// Drops a frame from the structure regardless of its state.
+    /// Saca un frame de la estructura, sin importar su estado.
     void Remove(FrameId frame_id);
 
-    /// Number of frames currently eligible for eviction.
+    /// Número de frames que en este momento se pueden expulsar.
     [[nodiscard]] std::size_t Size() const { return positions_.size(); }
 
 private:
-    std::list<FrameId> frames_;  // front = most recent, back = least recent
+    std::list<FrameId> frames_;  // frente = más reciente, final = menos reciente
     std::unordered_map<FrameId, std::list<FrameId>::iterator> positions_;
 };
 

@@ -23,12 +23,12 @@ TEST(DiskManagerTest, CreatesFileWithValidHeader) {
     {
         DiskManager manager(temp.Path());
         EXPECT_TRUE(manager.WasCreated());
-        EXPECT_EQ(manager.PageCount(), 1u);  // only page 0 exists
+        EXPECT_EQ(manager.PageCount(), 1u);  // solo existe la página 0
         EXPECT_EQ(manager.FreePageHead(), kInvalidPageId);
         manager.Flush();
     }
 
-    // The magic number must sit at offset 0 so `file` and `xxd` identify it.
+    // El número mágico debe estar en el offset 0 para que `file` y `xxd` lo identifiquen.
     std::ifstream raw(temp.Path(), std::ios::binary);
     std::array<char, 4> magic{};
     raw.read(magic.data(), 4);
@@ -67,7 +67,7 @@ TEST(DiskManagerTest, AllocatedPageIsZeroed) {
     DiskManager manager(temp.Path());
 
     const PageId page_id = manager.AllocatePage();
-    Page page = MakePattern(9);  // deliberately dirty before reading
+    Page page = MakePattern(9);  // se ensucia a propósito antes de leer
     manager.ReadPage(page_id, page);
 
     for (std::byte value : page) {
@@ -75,8 +75,8 @@ TEST(DiskManagerTest, AllocatedPageIsZeroed) {
     }
 }
 
-// The core persistence guarantee: bytes written, then closed, then reopened,
-// come back identical.
+// La garantía central de persistencia: los bytes escritos, luego cerrados y
+// luego reabiertos vuelven idénticos.
 TEST(DiskManagerTest, DataSurvivesCloseAndReopen) {
     TempDatabase temp("persist");
     PageId first = kInvalidPageId;
@@ -111,8 +111,8 @@ TEST(DiskManagerTest, InterleavedReadWriteKeepsPagesIndependent) {
     const PageId a = manager.AllocatePage();
     const PageId b = manager.AllocatePage();
 
-    // Alternating reads and writes on a stream opened in both modes is where a
-    // missing seek would silently corrupt data.
+    // Alternar lecturas y escrituras en un flujo abierto en ambos modos es donde un
+    // reposicionamiento faltante corrompería datos en silencio.
     manager.WritePage(a, MakePattern(11));
     Page page{};
     manager.ReadPage(a, page);
@@ -128,8 +128,8 @@ TEST(DiskManagerTest, InterleavedReadWriteKeepsPagesIndependent) {
     EXPECT_EQ(page, MakePattern(33));
 }
 
-// Reuse is what keeps the file from growing forever, which is the difference
-// between "Excelente" and "Bueno" for the storage criterion.
+// Reutilizar es lo que evita que el archivo crezca para siempre, y es la
+// diferencia entre "Excelente" y "Bueno" en el criterio de almacenamiento.
 TEST(DiskManagerTest, DeallocatedPageIsReusedByTheNextAllocation) {
     TempDatabase temp("reuse");
     DiskManager manager(temp.Path());
@@ -143,10 +143,10 @@ TEST(DiskManagerTest, DeallocatedPageIsReusedByTheNextAllocation) {
     EXPECT_EQ(manager.FreePageHead(), second);
 
     EXPECT_EQ(manager.AllocatePage(), second);
-    EXPECT_EQ(manager.PageCount(), page_count_before);  // the file did not grow
+    EXPECT_EQ(manager.PageCount(), page_count_before);  // el archivo no creció
     EXPECT_EQ(manager.FreePageHead(), kInvalidPageId);
 
-    // The other pages are untouched.
+    // Las demás páginas quedan intactas.
     EXPECT_NE(first, second);
     EXPECT_NE(third, second);
 }
@@ -170,7 +170,7 @@ TEST(DiskManagerTest, FreeListIsLastInFirstOutAndSurvivesReopen) {
         EXPECT_EQ(manager.FreePageHead(), pages[3]);
         EXPECT_EQ(manager.AllocatePage(), pages[3]);
         EXPECT_EQ(manager.AllocatePage(), pages[1]);
-        EXPECT_EQ(manager.PageCount(), 6u);  // still no growth
+        EXPECT_EQ(manager.PageCount(), 6u);  // sigue sin crecer
     }
 }
 
@@ -269,7 +269,7 @@ TEST(DiskManagerTest, RejectsHeaderThatDisagreesWithFileLength) {
         (void)manager.AllocatePage();
         manager.Flush();
     }
-    // Claim more pages than the file actually holds.
+    // Se declaran más páginas de las que el archivo realmente tiene.
     {
         std::fstream raw(temp.Path(), std::ios::in | std::ios::out | std::ios::binary);
         std::array<std::byte, 4> lie{};
@@ -286,8 +286,8 @@ TEST(DiskManagerTest, RejectsEmptyExistingFile) {
     { std::ofstream create(temp.Path(), std::ios::binary); }
     ASSERT_EQ(temp.SizeOnDisk(), 0u);
 
-    // An empty file is indistinguishable from a fresh database, so it is
-    // initialised rather than rejected.
+    // Un archivo vacío no se distingue de una base nueva, así que se inicializa en
+    // lugar de rechazarse.
     DiskManager manager(temp.Path());
     EXPECT_TRUE(manager.WasCreated());
     EXPECT_EQ(manager.PageCount(), 1u);

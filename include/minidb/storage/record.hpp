@@ -12,13 +12,13 @@
 
 namespace minidb {
 
-/// A row: one Value per column, in schema order.
+/// Una fila: un Value por columna, en el orden del esquema.
 ///
-/// The on-disk form carries no type tags and no column count. Layout is driven
-/// entirely by the Schema, which lives in the catalog:
+/// La forma en disco no lleva etiquetas de tipo ni número de columnas. El formato
+/// lo define por completo el Schema, que vive en el catálogo:
 ///
-///   INT         4 bytes, little-endian two's complement
-///   VARCHAR(n)  2-byte length in UTF-8 bytes, then that many raw bytes
+///   INT         4 bytes, complemento a dos en little endian
+///   VARCHAR(n)  longitud de 2 bytes en bytes UTF-8, y luego esos bytes crudos
 class Record {
 public:
     Record() = default;
@@ -29,15 +29,15 @@ public:
     void SetValue(std::size_t index, Value value);
     [[nodiscard]] std::size_t Size() const { return values_.size(); }
 
-    /// Throws QueryError when the row does not match the schema: wrong number of
-    /// values, wrong type, or a VARCHAR longer than its declared byte limit.
+    /// Lanza QueryError cuando la fila no coincide con el esquema: número incorrecto
+    /// de valores, tipo incorrecto o un VARCHAR más largo que su límite de bytes.
     void Validate(const Schema& schema) const;
 
-    /// Bytes this record occupies on disk under `schema`.
+    /// Bytes que ocupa este registro en disco según `schema`.
     [[nodiscard]] std::size_t SerializedSize(const Schema& schema) const;
 
-    /// Writes the record into `destination`, which must be exactly
-    /// SerializedSize(schema) bytes long.
+    /// Escribe el registro en `destination`, que debe medir exactamente
+    /// SerializedSize(schema) bytes.
     void SerializeTo(const Schema& schema, std::span<std::byte> destination) const;
 
     [[nodiscard]] static Record DeserializeFrom(const Schema& schema,

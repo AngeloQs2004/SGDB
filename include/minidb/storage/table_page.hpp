@@ -10,61 +10,61 @@
 
 namespace minidb {
 
-/// Slotted-page view over a 4096-byte buffer.
+/// Vista de página con ranuras (slotted page) sobre un búfer de 4096 bytes.
 ///
-/// This class owns no memory: it interprets a page that the buffer pool holds.
-/// That is what lets it be unit-tested without a buffer pool at all, and what
-/// keeps the page layout in one place.
+/// Esta clase no es dueña de memoria: interpreta una página que tiene el buffer
+/// pool. Eso permite probarla sin ningún buffer pool y mantiene el formato de la
+/// página en un solo lugar.
 ///
-/// Layout. The header sits at the front, the slot directory grows upward right
-/// behind it, and record data grows downward from the end of the page. The gap
-/// between the two is the free space:
+/// Formato. La cabecera va al inicio, el directorio de ranuras crece hacia
+/// adelante justo detrás de ella y los datos de los registros crecen hacia atrás
+/// desde el final de la página. El hueco entre ambos es el espacio libre:
 ///
 ///   0        12                 free_space_begin      free_space_end      4096
 ///   |--------|------------------|---------------------|-------------------|
-///    header     slot directory       free space          record data
-///               (grows right)                           (grows left)
+///    cabecera   directorio          espacio libre        datos de registros
+///               (crece a la der.)                       (crece a la izq.)
 ///
-/// Header (12 bytes):
+/// Cabecera (12 bytes):
 ///
-///   offset  size  field
+///   offset  tam.  campo
 ///   ------  ----  ------------------------------------------------------
 ///        0     1  page_type         kTableData
-///        1     1  reserved
-///        2     2  slot_count        length of the slot directory
-///        4     2  record_count      live records (slot_count minus holes)
-///        6     2  free_space_end    lowest byte occupied by record data
-///        8     4  next_page_id      next page of the table, or kInvalidPageId
+///        1     1  reservado
+///        2     2  slot_count        longitud del directorio de ranuras
+///        4     2  record_count      registros vivos (slot_count menos huecos)
+///        6     2  free_space_end    byte más bajo ocupado por datos
+///        8     4  next_page_id      siguiente página de la tabla, o kInvalidPageId
 ///
-/// free_space_begin is deliberately *not* stored: it is always
-/// 12 + 4 * slot_count. A stored copy would be a second invariant that can
-/// drift out of sync with the directory.
+/// free_space_begin *no* se guarda a propósito: siempre vale 12 + 4 * slot_count.
+/// Una copia guardada sería un segundo invariante que podría desincronizarse del
+/// directorio.
 ///
-/// Slot directory entry (4 bytes):
+/// Entrada del directorio de ranuras (4 bytes):
 ///
-///   offset  size  field
+///   offset  tam.  campo
 ///   ------  ----  ------------------------------------------------------
-///        0     2  offset            where the record starts in the page
-///        2     2  size              record length in bytes
+///        0     2  offset            dónde empieza el registro en la página
+///        2     2  size              longitud del registro en bytes
 ///
-/// A slot with offset == 0 is free. Offset 0 is impossible for real data
-/// because the header occupies bytes 0..11, so it works as a sentinel and
-/// saves a per-slot state byte. "Never used" and "deleted" mean the same thing
-/// here — both are reusable — so one sentinel covers both.
+/// Una ranura con offset == 0 está libre. El offset 0 es imposible para datos
+/// reales porque la cabecera ocupa los bytes 0..11, así que sirve de centinela y
+/// ahorra un byte de estado por ranura. "Nunca usada" y "borrada" significan lo
+/// mismo aquí (ambas son reutilizables), así que un solo centinela cubre las dos.
 class TablePage {
 public:
     static constexpr std::size_t kHeaderSize = 12;
     static constexpr std::size_t kSlotSize = 4;
 
-    /// Largest record that can ever be stored: a full page minus the header and
-    /// one slot. 4096 - 12 - 4 = 4080 bytes.
+    /// Registro más grande que se puede guardar: una página completa menos la
+    /// cabecera y una ranura. 4096 - 12 - 4 = 4080 bytes.
     static constexpr std::size_t kMaxRecordSize = minidb::kMaxRecordSize;
     static_assert(kMaxRecordSize == kPageSize - kHeaderSize - kSlotSize,
                   "el límite de constants.hpp no coincide con esta disposición de página");
 
     explicit TablePage(std::span<std::byte, kPageSize> page) : page_(page) {}
 
-    /// Turns a freshly allocated (zeroed) page into an empty table page.
+    /// Convierte una página recién reservada (en ceros) en una página de tabla vacía.
     void Initialize();
 
     [[nodiscard]] PageType GetPageType() const;
@@ -73,46 +73,47 @@ public:
     [[nodiscard]] PageId NextPageId() const;
     void SetNextPageId(PageId page_id);
 
-    /// Bytes available for a new record *and* its slot, without compacting.
+    /// Bytes disponibles para un registro nuevo *y* su ranura, sin compactar.
     [[nodiscard]] std::size_t FreeSpace() const;
 
-    /// True when a record of `record_size` bytes fits as things stand. Reusing a
-    /// free slot avoids paying for a new directory entry.
+    /// True cuando un registro de `record_size` bytes cabe tal como está la página.
+    /// Reutilizar una ranura libre evita pagar por una entrada nueva del directorio.
     [[nodiscard]] bool HasSpaceFor(std::size_t record_size) const;
 
-    /// Space that would be available after compaction, i.e. including the holes
-    /// left behind by deletes and shrinking updates.
+    /// Espacio que habría después de compactar, es decir, incluyendo los huecos que
+    /// dejan los borrados y las actualizaciones que reducen el registro.
     [[nodiscard]] std::size_t CompactableSpace() const;
 
-    /// Inserts a record and returns its slot, or std::nullopt when it does not
-    /// fit. Callers compact and retry before giving up on the page.
+    /// Inserta un registro y devuelve su ranura, o std::nullopt si no cabe. Quien
+    /// llama compacta y reintenta antes de descartar la página.
     [[nodiscard]] std::optional<SlotId> InsertRecord(std::span<const std::byte> record);
 
-    /// Returns the bytes of a live record, or std::nullopt when the slot is
-    /// free or out of range.
+    /// Devuelve los bytes de un registro vivo, o std::nullopt cuando la ranura está
+    /// libre o fuera de rango.
     [[nodiscard]] std::optional<std::span<const std::byte>> GetRecord(SlotId slot_id) const;
 
-    /// Overwrites a record. Returns false when the new bytes do not fit even
-    /// after compaction, in which case the caller relocates the record to
-    /// another page. The slot id never changes.
+    /// Sobrescribe un registro. Devuelve false cuando los bytes nuevos no caben ni
+    /// después de compactar; en ese caso quien llama reubica el registro en otra
+    /// página. El id de la ranura nunca cambia.
     [[nodiscard]] bool UpdateRecord(SlotId slot_id, std::span<const std::byte> record);
 
-    /// Marks a slot free. Returns false when the slot was already free.
+    /// Marca una ranura como libre. Devuelve false si ya estaba libre.
     bool DeleteRecord(SlotId slot_id);
 
-    /// Repacks live records against the end of the page, reclaiming every hole.
+    /// Reacomoda los registros vivos contra el final de la página y recupera todos
+    /// los huecos.
     ///
-    /// Slot ids are preserved. This is critical: the hash index maps primary
-    /// keys to (page_id, slot_id), so renumbering slots here would leave every
-    /// index entry dangling.
+    /// Los ids de ranura se conservan. Esto es crítico: el índice asocia claves
+    /// primarias a (page_id, slot_id), así que renumerar las ranuras aquí dejaría
+    /// colgando todas las entradas del índice.
     void Compact();
 
-    /// Walks live slots. Returns the next occupied slot at or after `from`, or
-    /// std::nullopt when the page has no more records.
+    /// Recorre las ranuras vivas. Devuelve la siguiente ranura ocupada desde `from`
+    /// (inclusive), o std::nullopt cuando la página no tiene más registros.
     [[nodiscard]] std::optional<SlotId> NextOccupiedSlot(SlotId from) const;
 
-    /// Throws StorageError when the header and directory contradict each other.
-    /// Used by tests after every mutation.
+    /// Lanza StorageError cuando la cabecera y el directorio se contradicen. Las
+    /// pruebas lo usan después de cada modificación.
     void CheckInvariants() const;
 
 private:
@@ -129,11 +130,11 @@ private:
     [[nodiscard]] std::uint16_t SlotLength(SlotId slot_id) const;
     void SetSlot(SlotId slot_id, std::uint16_t offset, std::uint16_t length);
 
-    /// Index of a reusable free slot, if the directory has one.
+    /// Índice de una ranura libre reutilizable, si el directorio tiene una.
     [[nodiscard]] std::optional<SlotId> FindFreeSlot() const;
 
-    /// Writes `record` into the data region and returns its offset. The caller
-    /// must have checked that it fits.
+    /// Escribe `record` en la zona de datos y devuelve su offset. Quien llama debe
+    /// haber comprobado que cabe.
     [[nodiscard]] std::uint16_t AppendData(std::span<const std::byte> record);
 
     std::span<std::byte, kPageSize> page_;

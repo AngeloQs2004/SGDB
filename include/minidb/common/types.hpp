@@ -14,9 +14,9 @@ using SlotId = std::uint16_t;
 
 inline constexpr PageId kInvalidPageId = std::numeric_limits<PageId>::max();
 
-/// Identifies a record by the page holding it and its position in that page's
-/// slot directory. This is what the hash index maps primary keys to, which is
-/// why TablePage::Compact must never renumber slots.
+/// Identifica un registro por la página que lo contiene y su posición en el
+/// directorio de ranuras de esa página. Es aquello a lo que el índice asocia las
+/// claves primarias, y por eso TablePage::Compact nunca debe renumerar ranuras.
 struct RecordId {
     PageId page_id = kInvalidPageId;
     SlotId slot_id = 0;
@@ -26,7 +26,7 @@ struct RecordId {
     bool operator==(const RecordId&) const = default;
 };
 
-/// Tag stored in byte 0 of every page except page 0 (see kMagicNumber).
+/// Etiqueta guardada en el byte 0 de toda página excepto la 0 (ver kMagicNumber).
 enum class PageType : std::uint8_t {
     kInvalid = 0,
     kFileHeader = 1,
@@ -38,35 +38,36 @@ enum class PageType : std::uint8_t {
     kFree = 7,
 };
 
-/// The two column types the system supports.
+/// Los tipos de columna que admite el sistema.
 enum class ColumnType : std::uint8_t {
     kInteger = 1,
     kVarchar = 2,
-    /// Fixed-dimension array of 32-bit floats, for similarity search. The
-    /// declared dimension is stored in Column::max_length, as VARCHAR stores its
-    /// byte limit there.
+    /// Arreglo de floats de 32 bits de dimensión fija, para búsqueda por similitud.
+    /// La dimensión declarada se guarda en Column::max_length, igual que VARCHAR
+    /// guarda ahí su límite de bytes.
     kVector = 3,
-    /// IEEE 754 binary64, 8 bytes little-endian. Added for the execution engine:
-    /// the semantic catalog (Lab 06) declares FLOAT columns and the literals of a
-    /// WHERE clause are doubles, so storing binary32 would make `nota = 13.7`
-    /// compare a rounded float against an exact double.
+    /// IEEE 754 binary64, 8 bytes en little endian. Se agregó para el motor de
+    /// ejecución: el catálogo semántico (Lab 06) declara columnas FLOAT y los
+    /// literales de un WHERE son doubles, así que guardar binary32 haría que
+    /// `nota = 13.7` comparara un float redondeado contra un double exacto.
     kFloat = 4,
-    /// One byte, 0 or 1.
+    /// Un byte, 0 o 1.
     kBoolean = 5,
 };
 
-/// How the distance between two vectors is measured in a nearest neighbour query.
+/// Cómo se mide la distancia entre dos vectores en una consulta de vecinos más
+/// cercanos.
 ///
-/// This lives next to CompareOperator because it belongs to the query, not to the
-/// implementation: the parser needs it to represent `USING COSINE`, and the metric
-/// functions themselves live in `minidb/vector/distance.hpp`.
+/// Vive junto a CompareOperator porque pertenece a la consulta y no a la
+/// implementación: el parser la necesita para representar `USING COSINE`, y las
+/// funciones de métrica viven en `minidb/vector/distance.hpp`.
 enum class DistanceMetric : std::uint8_t {
     kEuclidean,
     kCosine,
     kDotProduct,
 };
 
-/// Comparison operators accepted in a WHERE clause.
+/// Operadores de comparación aceptados en una cláusula WHERE.
 enum class CompareOperator : std::uint8_t {
     kEqual,
     kNotEqual,
@@ -76,15 +77,16 @@ enum class CompareOperator : std::uint8_t {
     kGreaterEqual,
 };
 
-/// Errors caused by a corrupt or incompatible database file, or by a violated
-/// internal invariant. These are not the user's fault and are not recoverable.
+/// Errores causados por un archivo de base de datos corrupto o incompatible, o
+/// por un invariante interno violado. No son culpa del usuario y no son recuperables.
 class StorageError : public std::runtime_error {
 public:
     explicit StorageError(const std::string& message) : std::runtime_error(message) {}
 };
 
-/// Errors the user can provoke and correct: bad SQL, duplicate key, value too
-/// long, unknown table. The CLI reports these and keeps running.
+/// Errores que el usuario puede provocar y corregir: SQL inválido, clave
+/// duplicada, valor demasiado largo, tabla desconocida. Se informan y la
+/// ejecución continúa.
 class QueryError : public std::runtime_error {
 public:
     explicit QueryError(const std::string& message) : std::runtime_error(message) {}

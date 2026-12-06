@@ -6,9 +6,9 @@
 
 namespace minidb::net {
 
-/// Owns a file descriptor and closes it exactly once. Every socket in the project
-/// lives in one of these, so an exception, an early return or the end of a client
-/// thread can never leak a descriptor.
+/// Es dueño de un descriptor de archivo y lo cierra exactamente una vez. Todo
+/// socket del proyecto vive en uno de estos, así que una excepción, un return
+/// anticipado o el fin del hilo de un cliente nunca pueden dejar un descriptor abierto.
 class Fd {
 public:
     Fd() = default;
@@ -40,24 +40,24 @@ private:
 
 enum class IoStatus {
     kOk,
-    kClosed,  // the peer closed the connection cleanly before the first byte
-    kError,   // reset, truncated in the middle of a message, or any other failure
+    kClosed,  // el otro extremo cerró la conexión limpiamente antes del primer byte
+    kError,   // reset, truncado a mitad de un mensaje o cualquier otro fallo
 };
 
-/// Writes all `length` bytes. A short write is retried and EINTR is handled;
-/// MSG_NOSIGNAL turns a write to a dead peer into an error return instead of a
-/// process-killing SIGPIPE.
+/// Escribe los `length` bytes completos. Una escritura parcial se reintenta y se
+/// maneja EINTR; MSG_NOSIGNAL convierte una escritura a un extremo muerto en un
+/// error de retorno en lugar de un SIGPIPE que mata al proceso.
 [[nodiscard]] bool SendAll(int fd, const void* data, std::size_t length);
 
-/// Reads exactly `length` bytes, however many segments TCP delivers them in.
-/// TCP is a byte stream, not a message stream: one recv() may return half a header
-/// or the tail of one message glued to the head of the next, which is why every
-/// read in the protocol goes through this loop.
+/// Lee exactamente `length` bytes, en cuantos segmentos los entregue TCP. TCP es
+/// un flujo de bytes, no de mensajes: un recv() puede devolver media cabecera o
+/// el final de un mensaje pegado al inicio del siguiente, y por eso toda lectura
+/// del protocolo pasa por este ciclo.
 [[nodiscard]] IoStatus RecvAll(int fd, void* data, std::size_t length);
 
 void SetNoDelay(int fd);
 
-/// "127.0.0.1:50321" for logging; empty when the peer cannot be determined.
+/// "127.0.0.1:50321" para el registro; vacío si no se puede determinar el otro extremo.
 [[nodiscard]] std::string PeerName(int fd);
 
 }  // namespace minidb::net

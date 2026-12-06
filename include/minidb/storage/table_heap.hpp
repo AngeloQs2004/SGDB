@@ -11,50 +11,52 @@
 
 namespace minidb {
 
-/// The table's records, spread over a singly-linked chain of slotted pages.
+/// Los registros de la tabla, repartidos en una cadena simplemente enlazada de
+/// páginas con ranuras.
 ///
-/// Every page is reached through the BufferPoolManager, so the heap never sees
-/// a file. Nothing is cached in RAM either: a scan reads one page at a time,
-/// which is what lets the table be larger than memory.
+/// Toda página se alcanza a través del BufferPoolManager, así que el heap nunca ve
+/// un archivo. Tampoco se guarda nada en RAM: un barrido lee una página a la vez,
+/// lo que permite que la tabla sea más grande que la memoria.
 ///
-/// Pages are never unlinked when they empty. An empty page stays in the chain
-/// and is handed to the next insert, so deleting and reinserting reuses space
-/// instead of growing the file — and no previous-page pointer is needed.
+/// Las páginas nunca se desenlazan al quedar vacías. Una página vacía sigue en la
+/// cadena y se entrega a la siguiente inserción, de modo que borrar y reinsertar
+/// reutiliza espacio en lugar de agrandar el archivo, y no hace falta un puntero
+/// a la página anterior.
 class TableHeap {
 public:
     TableHeap(BufferPoolManager& pool, Catalog& catalog);
 
-    /// Allocates and initialises the table's first page. Used by CREATE TABLE
-    /// before the catalog exists.
+    /// Reserva e inicializa la primera página de la tabla. Se usa al crear la tabla,
+    /// antes de que exista el catálogo.
     [[nodiscard]] static PageId CreateFirstPage(BufferPoolManager& pool);
 
-    /// Stores a record and returns where it landed.
+    /// Guarda un registro y devuelve dónde quedó.
     [[nodiscard]] RecordId InsertRecord(const Record& record);
 
-    /// Reads a record, or std::nullopt when the slot is free or out of range.
+    /// Lee un registro, o std::nullopt cuando la ranura está libre o fuera de rango.
     [[nodiscard]] std::optional<Record> GetRecord(RecordId rid) const;
 
-    /// Overwrites a record and returns its location afterwards.
+    /// Sobrescribe un registro y devuelve su ubicación final.
     ///
-    /// The returned RecordId differs from `rid` when the new version no longer
-    /// fits in its page and had to be relocated. The caller must then update the
-    /// index, or its entry would point at a record that is no longer there.
+    /// El RecordId devuelto difiere de `rid` cuando la versión nueva ya no cabe en
+    /// su página y hubo que reubicarla. Quien llama debe actualizar entonces el
+    /// índice, o su entrada apuntaría a un registro que ya no está ahí.
     [[nodiscard]] RecordId UpdateRecord(RecordId rid, const Record& record);
 
-    /// Frees a record's slot. Returns false when it was already free.
+    /// Libera la ranura de un registro. Devuelve false si ya estaba libre.
     bool DeleteRecord(RecordId rid);
 
-    /// Forward-only cursor over the live records of the table.
+    /// Cursor de solo avance sobre los registros vivos de la tabla.
     ///
-    /// The iterator holds no pinned page between calls: each step fetches,
-    /// reads and unpins. Resident pages make that cheap, and it means an
-    /// operator tree can never exhaust the pool by holding pages open.
+    /// El iterador no mantiene ninguna página fijada entre llamadas: cada paso hace
+    /// fetch, lee y desfija. Las páginas residentes lo vuelven barato, y así un árbol
+    /// de operadores nunca puede agotar el pool por dejar páginas abiertas.
     class Iterator {
     public:
         Iterator(const TableHeap& heap, PageId first_page_id)
             : heap_(&heap), page_id_(first_page_id) {}
 
-        /// Returns the next record and its location, or std::nullopt at the end.
+        /// Devuelve el siguiente registro y su ubicación, o std::nullopt al final.
         [[nodiscard]] std::optional<std::pair<RecordId, Record>> Next();
 
     private:
@@ -67,15 +69,15 @@ public:
 
     [[nodiscard]] PageId FirstPageId() const { return catalog_.FirstTablePageId(); }
 
-    /// Visits every live record of one page and returns the next page in the
-    /// chain, or kInvalidPageId at the end.
+    /// Visita todos los registros vivos de una página y devuelve la siguiente página
+    /// de la cadena, o kInvalidPageId al final.
     ///
-    /// The page is fetched **once**, whereas Iterator fetches it again for every
-    /// record it returns. That is the whole reason a batch-at-a-time scan is
-    /// cheaper: it pays one buffer pool round trip per page instead of one per
-    /// record. The visitor form lets the caller fill its own container without an
-    /// intermediate copy and without the storage layer knowing what that
-    /// container is.
+    /// La página se pide **una sola vez**, mientras que Iterator la vuelve a pedir
+    /// por cada registro que devuelve. Esa es toda la razón por la que un barrido por
+    /// lotes es más barato: paga una ida al buffer pool por página y no una por
+    /// registro. La forma con visitante deja que quien llama llene su propio
+    /// contenedor sin una copia intermedia y sin que la capa de almacenamiento sepa
+    /// qué contenedor es.
     template <typename Visitor>
     [[nodiscard]] PageId ForEachRecordInPage(PageId page_id, Visitor&& visit) const {
         if (page_id == kInvalidPageId) {
@@ -94,20 +96,20 @@ public:
         return page.NextPageId();
     }
 
-    /// Counts live records by scanning. Used to check the catalog's cached
-    /// counter has not drifted.
+    /// Cuenta los registros vivos recorriendo la tabla. Sirve para comprobar que el
+    /// contador guardado en el catálogo no se desvió.
     [[nodiscard]] std::uint64_t CountRecordsByScan() const;
 
-    /// Number of pages in the chain, for the `.pages` command.
+    /// Número de páginas de la cadena.
     [[nodiscard]] std::uint32_t PageCountInChain() const;
 
 private:
-    /// Tries to place `bytes` in the given page, compacting first if that is
-    /// what it takes. Returns the slot, or std::nullopt when the page is full.
+    /// Intenta ubicar `bytes` en la página dada, compactándola primero si hace falta.
+    /// Devuelve la ranura, o std::nullopt cuando la página está llena.
     [[nodiscard]] std::optional<SlotId> TryInsertInto(PageId page_id,
                                                       std::span<const std::byte> bytes);
 
-    /// Appends a fresh page to the end of the chain and returns its id.
+    /// Agrega una página nueva al final de la cadena y devuelve su id.
     [[nodiscard]] PageId AppendPage();
 
     BufferPoolManager& pool_;

@@ -11,21 +11,21 @@
 
 namespace minidb {
 
-/// One column of the single user table.
+/// Una columna de la tabla.
 struct Column {
     std::string name;
     ColumnType type = ColumnType::kInteger;
-    /// For VARCHAR, the maximum length in UTF-8 *bytes*. Unused for INT.
+    /// Para VARCHAR, la longitud máxima en *bytes* UTF-8. No se usa en INT.
     std::uint16_t max_length = 0;
     bool is_primary_key = false;
 };
 
-/// Describes the table's columns and which one is the primary key.
+/// Describe las columnas de la tabla y cuál es la clave primaria.
 ///
-/// The schema is the single source of truth for a record's layout: records
-/// carry no per-row type tags, because duplicating the schema in every row
-/// would waste space and create a second thing that can disagree with the
-/// catalog.
+/// El esquema es la única fuente de verdad sobre el formato de un registro: los
+/// registros no llevan etiquetas de tipo por fila, porque duplicar el esquema en
+/// cada fila desperdiciaría espacio y crearía una segunda cosa que podría
+/// contradecir al catálogo.
 class Schema {
 public:
     Schema() = default;
@@ -35,15 +35,15 @@ public:
     [[nodiscard]] std::size_t ColumnCount() const { return columns_.size(); }
     [[nodiscard]] const Column& GetColumn(std::size_t index) const;
 
-    /// Index of `name`, or std::nullopt when the column does not exist.
-    /// Comparison is case-insensitive, matching SQL identifier behaviour.
+    /// Índice de `name`, o std::nullopt cuando la columna no existe. La comparación
+    /// no distingue mayúsculas, como los identificadores de SQL.
     [[nodiscard]] std::optional<std::size_t> FindColumn(const std::string& name) const;
 
     [[nodiscard]] std::size_t PrimaryKeyIndex() const { return primary_key_index_; }
     [[nodiscard]] const Column& PrimaryKeyColumn() const { return columns_[primary_key_index_]; }
 
-    /// Largest number of bytes a record of this schema can occupy. Used to prove
-    /// a record always fits in an empty page.
+    /// Mayor número de bytes que puede ocupar un registro de este esquema. Sirve
+    /// para demostrar que un registro siempre cabe en una página vacía.
     [[nodiscard]] std::size_t MaxSerializedSize() const;
 
 private:

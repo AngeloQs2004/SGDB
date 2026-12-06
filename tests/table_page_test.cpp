@@ -77,8 +77,8 @@ TEST_F(TablePageTest, DeleteIsIdempotentAndReported) {
     EXPECT_EQ(page_.RecordCount(), 0u);
 }
 
-// Space reuse is the difference between "Excelente" and "Bueno" for the storage
-// criterion: a deleted slot must be handed to the next insert.
+// La reutilización de espacio es la diferencia entre "Excelente" y "Bueno" en el
+// criterio de almacenamiento: una ranura borrada debe entregarse a la siguiente inserción.
 TEST_F(TablePageTest, DeletedSlotIsReusedByTheNextInsert) {
     const auto first = page_.InsertRecord(MakeBytes(30, 1));
     const auto second = page_.InsertRecord(MakeBytes(30, 2));
@@ -90,8 +90,8 @@ TEST_F(TablePageTest, DeletedSlotIsReusedByTheNextInsert) {
 
     const auto reused = page_.InsertRecord(MakeBytes(30, 3));
     ASSERT_TRUE(reused.has_value());
-    EXPECT_EQ(*reused, *first);                 // the hole was filled
-    EXPECT_EQ(page_.SlotCount(), slots_before);  // the directory did not grow
+    EXPECT_EQ(*reused, *first);                 // el hueco se llenó
+    EXPECT_EQ(page_.SlotCount(), slots_before);  // el directorio no creció
 }
 
 TEST_F(TablePageTest, UpdateToASmallerRecordStaysInPlace) {
@@ -119,15 +119,15 @@ TEST_F(TablePageTest, UpdateToALargerRecordSucceedsAndKeepsTheSlotId) {
     EXPECT_EQ(stored->size(), 300u);
     EXPECT_EQ((*stored)[0], std::byte{2});
 
-    // The neighbouring record is untouched.
+    // El registro vecino queda intacto.
     const auto other = page_.GetRecord(*neighbour);
     ASSERT_TRUE(other.has_value());
     EXPECT_EQ(other->size(), 40u);
     EXPECT_EQ((*other)[0], std::byte{9});
 }
 
-// A growing update that no longer fits in the gap must trigger compaction
-// rather than fail, as long as the holes hold enough space.
+// Una actualización que agranda el registro y ya no cabe en el hueco debe
+// provocar una compactación en lugar de fallar, siempre que los huecos sumen espacio.
 TEST_F(TablePageTest, UpdateCompactsWhenTheGapIsExhausted) {
     std::vector<SlotId> slots;
     for (std::uint8_t i = 0; i < 20; ++i) {
@@ -135,12 +135,12 @@ TEST_F(TablePageTest, UpdateCompactsWhenTheGapIsExhausted) {
         ASSERT_TRUE(slot.has_value());
         slots.push_back(*slot);
     }
-    // Free most of the page as holes, leaving the contiguous gap tiny.
+    // Se libera la mayor parte de la página como huecos y queda muy poco espacio contiguo.
     for (std::size_t i = 1; i < slots.size(); ++i) {
         ASSERT_TRUE(page_.DeleteRecord(slots[i]));
     }
 
-    // Only reachable by reclaiming the holes.
+    // Solo es alcanzable recuperando los huecos.
     EXPECT_TRUE(page_.UpdateRecord(slots[0], MakeBytes(3000, 7)));
 
     const auto stored = page_.GetRecord(slots[0]);
@@ -149,8 +149,8 @@ TEST_F(TablePageTest, UpdateCompactsWhenTheGapIsExhausted) {
     EXPECT_EQ((*stored)[0], std::byte{7});
 }
 
-// When the record truly does not fit, the page must be left exactly as it was
-// so the caller can relocate the record to another page.
+// Cuando el registro de verdad no cabe, la página debe quedar exactamente como
+// estaba para que quien llama pueda reubicar el registro en otra página.
 TEST_F(TablePageTest, FailedUpdateLeavesTheOriginalRecordIntact) {
     const auto slot = page_.InsertRecord(MakeBytes(50, 1));
     const auto filler = page_.InsertRecord(MakeBytes(3900, 2));
@@ -179,8 +179,8 @@ TEST_F(TablePageTest, UpdatingAFreeSlotThrows) {
     EXPECT_THROW((void)page_.UpdateRecord(42, MakeBytes(10, 2)), StorageError);
 }
 
-// The single most important property of Compact: the hash index maps primary
-// keys to (page_id, slot_id), so renumbering slots would orphan every entry.
+// La propiedad más importante de Compact: el índice asocia claves primarias a
+// (page_id, slot_id), así que renumerar ranuras dejaría huérfanas todas las entradas.
 TEST_F(TablePageTest, CompactPreservesSlotIds) {
     std::vector<SlotId> slots;
     for (std::uint8_t i = 0; i < 10; ++i) {
@@ -188,7 +188,7 @@ TEST_F(TablePageTest, CompactPreservesSlotIds) {
         ASSERT_TRUE(slot.has_value());
         slots.push_back(*slot);
     }
-    // Punch holes at 1, 3, 5, 7, 9.
+    // Se abren huecos en 1, 3, 5, 7 y 9.
     for (std::size_t i = 1; i < slots.size(); i += 2) {
         ASSERT_TRUE(page_.DeleteRecord(slots[i]));
     }
@@ -218,7 +218,7 @@ TEST_F(TablePageTest, CompactReclaimsEveryHole) {
 
     page_.Compact();
 
-    // 19 records of 150 bytes come back.
+    // Vuelven 19 registros de 150 bytes.
     EXPECT_EQ(page_.FreeSpace(), free_before + 19 * 150);
     EXPECT_EQ(page_.RecordCount(), 1u);
 }
@@ -229,10 +229,10 @@ TEST_F(TablePageTest, CompactOnAnEmptyPageIsHarmless) {
     EXPECT_EQ(page_.FreeSpace(), kPageSize - TablePage::kHeaderSize);
 }
 
-// The arithmetic from the physical design: with a 12-byte header, 4-byte slots
-// and the 112-byte worst-case students record,
-//   35 records -> 12 + 140 + 3920 = 4072 <= 4096   (fits)
-//   36 records -> 12 + 144 + 4032 = 4188 >  4096   (does not)
+// La aritmética del diseño físico: con una cabecera de 12 bytes, ranuras de 4
+// bytes y el registro de estudiante de peor caso de 112 bytes,
+//   35 registros -> 12 + 140 + 3920 = 4072 <= 4096   (cabe)
+//   36 registros -> 12 + 144 + 4032 = 4188 >  4096   (no cabe)
 TEST_F(TablePageTest, ExactlyThirtyFiveWorstCaseRecordsFit) {
     constexpr std::size_t kWorstCaseRecord = 112;
 
@@ -258,8 +258,8 @@ TEST_F(TablePageTest, ARecordLargerThanTheMaximumIsRejected) {
     EXPECT_FALSE(page_.InsertRecord(MakeBytes(TablePage::kMaxRecordSize + 1, 1)).has_value());
 }
 
-// The bound that makes "record too large for an empty page" unreachable in
-// practice: 8 columns of VARCHAR(255) still leave room to spare.
+// El límite que hace inalcanzable en la práctica "registro demasiado grande para
+// una página vacía": 8 columnas VARCHAR(255) todavía dejan espacio de sobra.
 TEST_F(TablePageTest, TheWidestLegalSchemaAlwaysFits) {
     std::vector<Column> columns;
     columns.push_back({"id", ColumnType::kInteger, 0, true});
@@ -299,8 +299,8 @@ TEST_F(TablePageTest, NextPageIdRoundTrips) {
     EXPECT_EQ(page_.NextPageId(), 77u);
 }
 
-// A long random-ish workload: the page must stay internally consistent and
-// never leak space permanently.
+// Una carga larga y casi aleatoria: la página debe mantenerse consistente y nunca
+// perder espacio de forma permanente.
 TEST_F(TablePageTest, MixedWorkloadKeepsThePageConsistent) {
     std::vector<SlotId> live;
 
@@ -310,7 +310,7 @@ TEST_F(TablePageTest, MixedWorkloadKeepsThePageConsistent) {
         if (slot.has_value()) {
             live.push_back(*slot);
         } else {
-            // Page is full: drop half the records and compact.
+            // La página está llena: se borra la mitad de los registros y se compacta.
             for (std::size_t i = 0; i < live.size(); i += 2) {
                 page_.DeleteRecord(live[i]);
             }
@@ -320,7 +320,7 @@ TEST_F(TablePageTest, MixedWorkloadKeepsThePageConsistent) {
         page_.CheckInvariants();
     }
 
-    // After freeing everything and compacting, the page is as good as new.
+    // Después de liberar todo y compactar, la página queda como nueva.
     for (SlotId i = 0; i < page_.SlotCount(); ++i) {
         page_.DeleteRecord(i);
     }
@@ -329,7 +329,7 @@ TEST_F(TablePageTest, MixedWorkloadKeepsThePageConsistent) {
     EXPECT_EQ(page_.FreeSpace(), kPageSize - TablePage::kHeaderSize - page_.SlotCount() * 4);
 }
 
-// --- Record serialisation ------------------------------------------------
+// --- Serialización de registros -------------------------------------------
 
 Schema StudentsSchema() {
     return Schema({{"id", ColumnType::kInteger, 0, true},
@@ -385,8 +385,8 @@ TEST(RecordTest, RejectsWrongTypes) {
                  QueryError);
 }
 
-// VARCHAR(n) limits bytes, not characters. 26 accented bytes must be measured
-// as 26, and a 51-byte value must be rejected by a VARCHAR(50).
+// VARCHAR(n) limita bytes, no caracteres. 26 bytes con tildes deben medirse como
+// 26, y un valor de 51 bytes debe ser rechazado por un VARCHAR(50).
 TEST(RecordTest, VarcharLimitIsMeasuredInBytes) {
     const Schema schema = StudentsSchema();
 
@@ -398,8 +398,8 @@ TEST(RecordTest, VarcharLimitIsMeasuredInBytes) {
                            std::string(51, 'x')});
     EXPECT_THROW(too_long.Validate(schema), QueryError);
 
-    // 26 accented bytes fit in VARCHAR(50); 25 accented characters would too,
-    // but it is the byte count that is checked.
+    // 26 bytes con tildes caben en VARCHAR(50); 25 caracteres con tildes también
+    // cabrían, pero lo que se comprueba es el conteo de bytes.
     const std::string accented = "Ciencia de la Computación";
     ASSERT_EQ(accented.size(), 26u);
     EXPECT_NO_THROW(
@@ -420,11 +420,11 @@ TEST(SchemaTest, RequiresExactlyOneIntegerOrVarcharPrimaryKey) {
     EXPECT_THROW(Schema({{"a", ColumnType::kInteger, 0, true},
                          {"b", ColumnType::kInteger, 0, true}}),
                  QueryError);
-    // Extended for the execution engine: the semantic catalog declares
-    // cursos.codigo VARCHAR(10) as its primary key.
+    // Ampliado para el motor de ejecución: el catálogo semántico declara
+    // cursos.codigo VARCHAR(10) como clave primaria.
     EXPECT_NO_THROW(Schema({{"a", ColumnType::kVarchar, 10, true}}));
     EXPECT_NO_THROW(Schema({{"a", ColumnType::kInteger, 0, true}}));
-    // A FLOAT, BOOLEAN or VECTOR key can never be indexed.
+    // Una clave FLOAT, BOOLEAN o VECTOR nunca se puede indexar.
     EXPECT_THROW(Schema({{"a", ColumnType::kFloat, 0, true}}), QueryError);
     EXPECT_THROW(Schema({{"a", ColumnType::kBoolean, 0, true}}), QueryError);
 }
@@ -434,7 +434,7 @@ TEST(RecordTest, FloatAndBooleanRoundTripThroughDisk) {
                          {"nota", ColumnType::kFloat, 0, false},
                          {"activo", ColumnType::kBoolean, 0, false},
                          {"nombre", ColumnType::kVarchar, 20, false}});
-    // 13.7 has no exact binary representation: it must survive as the same double.
+    // 13.7 no tiene representación binaria exacta: debe sobrevivir como el mismo double.
     const Record row({std::int32_t{7}, 13.7, true, std::string("Ana")});
     row.Validate(schema);
     EXPECT_EQ(row.SerializedSize(schema), 4u + 8u + 1u + 2u + 3u);

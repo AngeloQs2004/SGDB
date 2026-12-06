@@ -26,7 +26,7 @@ constexpr std::size_t kNodeParentOffset = 4;
 constexpr std::size_t kNodeNextLeafOffset = 8;
 constexpr std::size_t kNodeDataOffset = 16;
 constexpr std::size_t kLeafEntrySize = 10;  // int32 + uint32 + uint16
-constexpr std::size_t kInternalPairSize = 8;  // int32 separator + uint32 right child
+constexpr std::size_t kInternalPairSize = 8;  // separador int32 + hijo derecho uint32
 
 constexpr std::uint8_t kTypeBTreeHeader = 8;
 constexpr std::uint8_t kTypeBTreeInternal = 9;

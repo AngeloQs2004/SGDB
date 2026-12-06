@@ -5,30 +5,30 @@
 
 namespace minidb::exec {
 
-/// Evaluates the expression nodes of the decorated AST against one tuple.
+/// Evalúa los nodos de expresión del AST decorado contra una tupla.
 ///
-/// Stateless on purpose: there are no members, every function is static and the
-/// only things it reads are its two arguments. Any number of threads can call it
-/// at once without a lock, because nothing is shared. (The AST it walks belongs to
-/// the calling thread's own query; it is never mutated here.)
+/// Sin estado a propósito: no tiene miembros, toda función es estática y lo único
+/// que lee son sus dos argumentos. Cualquier número de hilos puede llamarlo a la
+/// vez sin lock, porque no se comparte nada. (El AST que recorre pertenece a la
+/// consulta del propio hilo; aquí nunca se modifica.)
 ///
-/// The walk is a post-order recursion, exactly as the specification asks: the
-/// operands of a node are evaluated first, then the node combines them.
-///   ColumnNode    -> the tuple's value at the resolved ordinal
-///   LiteralNode   -> its stored value
-///   CastNode      -> the operand promoted to the target type (INT -> FLOAT)
-///   BinaryExprNode-> relational (=, <>, <, >, <=, >=) or logical (AND, OR)
+/// El recorrido es una recursión en postorden, tal como pide el enunciado: primero
+/// se evalúan los operandos de un nodo y luego el nodo los combina.
+///   ColumnNode    -> el valor de la tupla en el ordinal resuelto
+///   LiteralNode   -> su valor guardado
+///   CastNode      -> el operando promovido al tipo destino (INT -> FLOAT)
+///   BinaryExprNode-> relacional (=, <>, <, >, <=, >=) o lógico (AND, OR)
 class ExpressionEvaluator {
 public:
     ExpressionEvaluator() = delete;
 
     [[nodiscard]] static Datum Evaluate(const semantic::ExprNode& expr, const Tuple& tuple);
 
-    /// Evaluates a WHERE condition. Throws ExecError if it is not boolean.
+    /// Evalúa una condición WHERE. Lanza ExecError si no es booleana.
     [[nodiscard]] static bool EvaluatePredicate(const semantic::ExprNode& expr, const Tuple& tuple);
 
-    /// Applies a relational operator to two already evaluated values. Numeric
-    /// operands of different type are compared as double (INT -> FLOAT promotion).
+    /// Aplica un operador relacional a dos valores ya evaluados. Los operandos
+    /// numéricos de distinto tipo se comparan como double (promoción INT -> FLOAT).
     [[nodiscard]] static bool Compare(semantic::BinaryOp op, const Datum& left, const Datum& right);
 };
 

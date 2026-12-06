@@ -9,7 +9,7 @@
 namespace minidb {
 namespace {
 
-// Field offsets inside page 1. See the layout table in catalog.hpp.
+// Offsets de los campos dentro de la página 1. Ver la tabla de formato en catalog.hpp.
 constexpr std::size_t kOffsetPageType = 0;
 constexpr std::size_t kOffsetTableCount = 1;
 constexpr std::size_t kOffsetColumnCount = 2;
@@ -20,14 +20,14 @@ constexpr std::size_t kOffsetIndexHeaderPage = 16;
 constexpr std::size_t kOffsetRecordCount = 20;
 constexpr std::size_t kOffsetTableName = 28;
 
-/// Where the column descriptors start: right after the fixed-width table name
-/// field, whose size is fixed regardless of the actual name length so the
-/// column region always begins at the same offset.
+/// Dónde empiezan los descriptores de columna: justo después del campo del nombre
+/// de la tabla, de ancho fijo sin importar la longitud real del nombre, para que
+/// la zona de columnas empiece siempre en el mismo offset.
 constexpr std::size_t kTableNameFieldSize = sizeof(std::uint16_t) + kMaxIdentifierLength;
 constexpr std::size_t kOffsetColumns = kOffsetTableName + kTableNameFieldSize;
 
-/// Each column: 2-byte name length + up to 32 name bytes + type + max_length +
-/// flags, laid out at a fixed stride so columns can be indexed directly.
+/// Cada columna: longitud del nombre (2 bytes) + hasta 32 bytes de nombre + tipo
+/// + max_length + flags, con un paso fijo para indexar las columnas directamente.
 constexpr std::size_t kColumnStride =
     sizeof(std::uint16_t) + kMaxIdentifierLength + 1 + sizeof(std::uint16_t) + 1;
 
@@ -90,9 +90,9 @@ void Catalog::Load() {
         Column column;
         column.name = serialization::ReadString(page, base);
 
-        // The type byte is validated here rather than trusted: casting an
-        // unknown value into the enum would produce a Column that every switch
-        // in the system would silently mishandle.
+        // El byte de tipo se valida aquí en lugar de confiar en él: convertir un valor
+        // desconocido al enum produciría una Column que todos los switch del sistema
+        // manejarían mal en silencio.
         const std::uint8_t type_byte = serialization::ReadU8(page, base + kTableNameFieldSize);
         if (type_byte != static_cast<std::uint8_t>(ColumnType::kInteger) &&
             type_byte != static_cast<std::uint8_t>(ColumnType::kVarchar) &&
@@ -109,8 +109,8 @@ void Catalog::Load() {
         columns.push_back(std::move(column));
     }
 
-    // Reconstructing through the Schema constructor re-runs every validation,
-    // so a corrupt catalog is rejected here rather than much later.
+    // Reconstruir mediante el constructor de Schema vuelve a ejecutar todas las
+    // validaciones, así que un catálogo corrupto se rechaza aquí y no mucho después.
     schema_ = Schema(std::move(columns));
 }
 

@@ -38,10 +38,10 @@ std::string DatumToString(const Datum& datum) {
         return std::to_string(*i);
     }
     if (const auto* d = std::get_if<double>(&datum)) {
-        // Shortest text that reads back as the same double: 13.7 prints as 13.7,
-        // not as 13.699999999999999.
+        // El texto más corto que se vuelve a leer como el mismo double: 13.7 se imprime
+        // como 13.7 y no como 13.699999999999999.
         std::string text = std::format("{}", *d);
-        // Keep a FLOAT recognisable as one: 17 would read like an INT, 17.0 does not.
+        // Un FLOAT debe reconocerse como tal: 17 parecería un INT, 17.0 no.
         if (text.find_first_of(".en") == std::string::npos) {
             text += ".0";
         }

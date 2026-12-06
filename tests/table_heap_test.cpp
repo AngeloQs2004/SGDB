@@ -27,8 +27,8 @@ Record Student(std::int32_t id, const std::string& name, std::int32_t age,
     return Record({id, name, age, career});
 }
 
-/// Assembles the whole stack over one file, mirroring how Database will wire it
-/// together: disk, then pool, then catalog on page 1, then the heap.
+/// Arma toda la pila sobre un archivo, igual que se conecta en el motor: disco,
+/// luego pool, luego catálogo en la página 1 y luego el heap.
 class Stack {
 public:
     explicit Stack(const std::filesystem::path& path, std::size_t frames = 8) {
@@ -60,7 +60,7 @@ private:
     std::unique_ptr<TableHeap> heap_;
 };
 
-// --- Catalog -------------------------------------------------------------
+// --- Catalog ---------------------------------------------------------------
 
 TEST(CatalogTest, SchemaAndPointersSurviveReopen) {
     TempDatabase temp("catalog");
@@ -102,7 +102,7 @@ TEST(CatalogTest, CatalogAlwaysLandsOnPageOne) {
     TempDatabase temp("page1");
     Stack stack(temp.Path());
     EXPECT_EQ(kCatalogPageId, 1u);
-    EXPECT_EQ(stack.GetCatalog().FirstTablePageId(), 2u);  // right after the catalog
+    EXPECT_EQ(stack.GetCatalog().FirstTablePageId(), 2u);  // justo después del catálogo
 }
 
 TEST(CatalogTest, RejectsASecondTableAndUnknownNames) {
@@ -111,7 +111,7 @@ TEST(CatalogTest, RejectsASecondTableAndUnknownNames) {
 
     EXPECT_THROW(stack.GetCatalog().CreateTable("otra", StudentsSchema(), 5, 6), QueryError);
     EXPECT_NO_THROW(stack.GetCatalog().RequireTable("students"));
-    EXPECT_NO_THROW(stack.GetCatalog().RequireTable("STUDENTS"));  // case-insensitive
+    EXPECT_NO_THROW(stack.GetCatalog().RequireTable("STUDENTS"));  // sin distinguir mayúsculas
     EXPECT_THROW(stack.GetCatalog().RequireTable("profesores"), QueryError);
 }
 
@@ -121,7 +121,7 @@ TEST(CatalogTest, RecordCountCannotGoNegative) {
     EXPECT_THROW(stack.GetCatalog().DecrementRecordCount(), StorageError);
 }
 
-// --- TableHeap -----------------------------------------------------------
+// --- TableHeap -------------------------------------------------------------
 
 TEST(TableHeapTest, InsertAndReadBack) {
     TempDatabase temp("insert");
@@ -185,7 +185,7 @@ TEST(TableHeapTest, DeletedRecordsDisappearFromScansAndReads) {
     EXPECT_EQ(stack.Heap().CountRecordsByScan(), 50u);
     EXPECT_FALSE(stack.Heap().GetRecord(rids[0]).has_value());
     EXPECT_TRUE(stack.Heap().GetRecord(rids[1]).has_value());
-    EXPECT_FALSE(stack.Heap().DeleteRecord(rids[0]));  // already gone
+    EXPECT_FALSE(stack.Heap().DeleteRecord(rids[0]));  // ya no existe
 }
 
 TEST(TableHeapTest, UpdateInPlaceKeepsTheSameRecordId) {
@@ -216,15 +216,15 @@ TEST(TableHeapTest, UpdateToAShorterRecordKeepsTheSameRecordId) {
     EXPECT_EQ(ValueToString(stored->GetValue(1)), "A");
 }
 
-// When a record grows past what its page can hold it must move, and the caller
-// has to learn about the new location or the index would be left dangling.
+// Cuando un registro crece más de lo que su página admite debe moverse, y quien
+// llama tiene que conocer la nueva ubicación o el índice quedaría colgando.
 TEST(TableHeapTest, UpdateRelocatesAndReportsANewRecordId) {
     TempDatabase temp("relocate");
     Stack stack(temp.Path());
 
-    // Keep inserting short records until the table spills onto a second page.
-    // The first page is then genuinely full and holds no holes, so a record on
-    // it has nowhere to grow.
+    // Se insertan registros cortos hasta que la tabla pase a una segunda página. La
+    // primera página queda entonces llena de verdad y sin huecos, así que un registro
+    // en ella no tiene hacia dónde crecer.
     std::vector<RecordId> rids;
     std::int32_t next_id = 0;
     while (stack.Heap().PageCountInChain() < 2) {
@@ -255,8 +255,8 @@ TEST(TableHeapTest, UpdateRejectsAValueThatBreaksTheSchema) {
                  QueryError);
 }
 
-// Space that DELETE frees must come back into use. If it did not, the file
-// would grow without bound across delete/insert cycles.
+// El espacio que libera un borrado debe volver a usarse. Si no, el archivo
+// crecería sin límite en ciclos de borrado e inserción.
 TEST(TableHeapTest, FileDoesNotGrowAfterDeleteAndReinsert) {
     TempDatabase temp("nogrowth");
     Stack stack(temp.Path());
@@ -291,8 +291,8 @@ TEST(TableHeapTest, FileDoesNotGrowAfterDeleteAndReinsert) {
     EXPECT_EQ(stack.Disk().FileSize(), size_after_first_load);
 }
 
-// Deleting everything and inserting a different, larger workload must reuse the
-// emptied pages rather than append new ones.
+// Borrar todo e insertar una carga distinta y más grande debe reutilizar las
+// páginas vaciadas en lugar de agregar nuevas.
 TEST(TableHeapTest, EmptiedPagesAreReusedByLaterInserts) {
     TempDatabase temp("reusepages");
     Stack stack(temp.Path());
@@ -360,8 +360,8 @@ TEST(TableHeapTest, RecordsSurviveCloseAndReopen) {
     }
 }
 
-// The heap must work with a pool far smaller than the table, since that is the
-// whole point of having a buffer pool.
+// El heap debe funcionar con un pool mucho más pequeño que la tabla, ya que esa
+// es toda la razón de tener un buffer pool.
 TEST(TableHeapTest, WorksWithAPoolMuchSmallerThanTheTable) {
     TempDatabase temp("smallpool");
     Stack stack(temp.Path(), /*frames=*/3);
@@ -386,8 +386,8 @@ TEST(TableHeapTest, ReadingAnInvalidRecordIdIsSafe) {
     EXPECT_FALSE(stack.Heap().DeleteRecord(RecordId{}));
 }
 
-// Every operation must leave the pool with nothing pinned; a leak here would
-// exhaust the pool a few statements later.
+// Toda operación debe dejar el pool sin nada fijado; una fuga aquí agotaría el
+// pool unas sentencias después.
 TEST(TableHeapTest, NoOperationLeaksAPin) {
     TempDatabase temp("pins");
     Stack stack(temp.Path(), /*frames=*/4);

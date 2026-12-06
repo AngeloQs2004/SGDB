@@ -9,7 +9,7 @@
 namespace minidb {
 namespace {
 
-/// SQL identifiers are compared without regard to case.
+/// Los identificadores SQL se comparan sin distinguir mayúsculas.
 bool EqualsIgnoreCase(const std::string& left, const std::string& right) {
     return std::ranges::equal(left, right, [](unsigned char a, unsigned char b) {
         return std::tolower(a) == std::tolower(b);
@@ -60,21 +60,21 @@ Schema::Schema(std::vector<Column> columns) : columns_(std::move(columns)) {
     if (primary_keys != 1) {
         throw QueryError("La tabla debe declarar exactamente una PRIMARY KEY");
     }
-    // The B+ tree maps int32 keys to RecordIds, so only an INT primary key can
-    // be indexed. A VARCHAR key is accepted (the semantic catalog declares
-    // cursos.codigo that way) but such a table is always read by sequential
-    // scan. FLOAT, BOOLEAN and VECTOR keys make no sense and are rejected.
+    // El B+ Tree asocia claves int32 a RecordId, así que solo una clave primaria INT
+    // se puede indexar. Se acepta una clave VARCHAR (el catálogo semántico declara
+    // así cursos.codigo), pero esa tabla siempre se lee por barrido secuencial. Las
+    // claves FLOAT, BOOLEAN y VECTOR no tienen sentido y se rechazan.
     const ColumnType pk_type = columns_[primary_key_index_].type;
     if (pk_type != ColumnType::kInteger && pk_type != ColumnType::kVarchar) {
         throw QueryError("La PRIMARY KEY debe ser de tipo INT o VARCHAR");
     }
 
-    // With INT and VARCHAR alone the bounds in constants.hpp already guaranteed
-    // that no valid record could exceed a page. A VECTOR column is large enough to
-    // break that by itself, so the guarantee is restored here by checking the
-    // widest possible record against the page's capacity. Without this an INSERT
-    // could be accepted by the schema and then fail to fit in any page, which is a
-    // much worse place to find out.
+    // Solo con INT y VARCHAR, los límites de constants.hpp ya garantizaban que ningún
+    // registro válido pudiera superar una página. Una columna VECTOR es lo bastante
+    // grande para romper eso por sí sola, así que la garantía se restablece aquí
+    // comparando el registro más ancho posible con la capacidad de la página. Sin
+    // esto, el esquema podría aceptar un INSERT que luego no cabría en ninguna
+    // página, que es un lugar mucho peor para descubrirlo.
     const std::size_t widest_record = MaxSerializedSize();
     if (widest_record > kMaxRecordSize) {
         throw QueryError("El registro más ancho posible de esta tabla ocuparía " +

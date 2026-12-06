@@ -12,32 +12,33 @@
 
 namespace minidb::exec {
 
-/// Error raised while executing a query (as opposed to compiling it).
+/// Error producido al ejecutar una consulta (a diferencia de al compilarla).
 class ExecError : public std::runtime_error {
 public:
     explicit ExecError(const std::string& message) : std::runtime_error(message) {}
 };
 
-/// Run-time value of an expression. It is the very same variant the AST uses for
-/// literals (INT -> int64, FLOAT -> double, VARCHAR -> string, BOOLEAN -> bool),
-/// so a literal node and a column read from disk meet in one representation and
-/// the evaluator never has to translate between two of them.
+/// Valor de una expresión en tiempo de ejecución. Es exactamente el mismo variant
+/// que usa el AST para los literales (INT -> int64, FLOAT -> double, VARCHAR ->
+/// string, BOOLEAN -> bool), así que un nodo literal y una columna leída del disco
+/// se encuentran en una sola representación y el evaluador nunca tiene que
+/// traducir entre dos.
 using Datum = semantic::LiteralValue;
 
-/// A row in memory: one Datum per column, in the table's ordinal order.
+/// Una fila en memoria: un Datum por columna, en el orden ordinal de la tabla.
 struct Tuple {
     std::vector<Datum> values;
 };
 
-/// Converts one stored value (Phase 1 `Value`) to a Datum according to the column
-/// type declared in the on-disk catalog. Throws ExecError on a mismatch, which
-/// would mean the file and its catalog disagree.
+/// Convierte un valor guardado (`Value` de la Fase 1) en un Datum según el tipo
+/// de columna declarado en el catálogo en disco. Lanza ExecError si no coinciden,
+/// lo que significaría que el archivo y su catálogo se contradicen.
 [[nodiscard]] Datum ToDatum(const Value& value, ColumnType type);
 
-/// Text shown in a result table: 15, 13.7, Ana, TRUE.
+/// Texto que se muestra en una tabla de resultados: 15, 13.7, Ana, TRUE.
 [[nodiscard]] std::string DatumToString(const Datum& datum);
 
-/// The semantic data type of a Datum alternative.
+/// El tipo de dato semántico de una alternativa de Datum.
 [[nodiscard]] semantic::DataType TypeOf(const Datum& datum);
 
 }  // namespace minidb::exec

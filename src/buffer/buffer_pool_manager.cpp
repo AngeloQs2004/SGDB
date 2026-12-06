@@ -14,16 +14,16 @@ BufferPoolManager::BufferPoolManager(DiskManager& disk_manager, std::size_t fram
 
     frames_.resize(frame_count);
     free_frames_.reserve(frame_count);
-    // Handed out from the back, so the first pages land in frame 0 upward and
-    // the `.buffer` listing reads in a natural order.
+    // Se entregan desde el final, para que las primeras páginas ocupen los frames
+    // desde el 0 hacia arriba y el listado se lea en un orden natural.
     for (std::size_t i = frame_count; i > 0; --i) {
         free_frames_.push_back(i - 1);
     }
 }
 
 BufferPoolManager::~BufferPoolManager() {
-    // Best effort: a destructor must not throw. Database::Close flushes
-    // explicitly, so this only covers abnormal teardown.
+    // Mejor esfuerzo: un destructor no debe lanzar. Quien necesita durabilidad
+    // vacía el pool de forma explícita; esto solo cubre un cierre anormal.
     try {
         FlushAllPages();
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch)
@@ -36,8 +36,8 @@ void BufferPoolManager::WriteBack(Frame& frame) {
     }
     disk_manager_.WritePage(frame.page_id, frame.data);
     ++statistics_.disk_writes;
-    // Cleared only after the write actually succeeded, so a failed write leaves
-    // the page marked dirty and the data is not silently dropped.
+    // Se limpia solo después de que la escritura realmente tuvo éxito, para que una
+    // escritura fallida deje la página marcada como sucia y no se pierdan datos en silencio.
     frame.is_dirty = false;
 }
 
@@ -64,8 +64,8 @@ std::optional<FrameId> BufferPoolManager::TryAcquireFrame() {
     }
 
     Frame& frame = frames_[*victim];
-    // A modified page must reach the disk before its frame is reused. Skipping
-    // this is the classic silent data loss.
+    // Una página modificada debe llegar al disco antes de reutilizar su frame.
+    // Saltarse esto es la clásica pérdida silenciosa de datos.
     WriteBack(frame);
 
     page_table_.erase(frame.page_id);
@@ -118,9 +118,9 @@ std::span<std::byte, kPageSize> BufferPoolManager::FetchPage(PageId page_id) {
         }
         const FrameId frame_id = AcquireFrameBlocking(lock);
 
-        // AcquireFrameBlocking may have released the lock while it waited, and
-        // another thread may have loaded this very page in the meantime. Loading
-        // it twice would leave two frames for one page, so look again first.
+        // AcquireFrameBlocking pudo soltar el lock mientras esperaba, y otro hilo pudo
+        // cargar esta misma página entretanto. Cargarla dos veces dejaría dos frames
+        // para una sola página, así que primero se vuelve a buscar.
         if (page_table_.contains(page_id)) {
             free_frames_.push_back(frame_id);
             continue;
@@ -130,8 +130,8 @@ std::span<std::byte, kPageSize> BufferPoolManager::FetchPage(PageId page_id) {
         try {
             disk_manager_.ReadPage(page_id, frame.data);
         } catch (...) {
-            // The frame was already detached from its old page: hand it back so
-            // a failed read does not shrink the pool.
+            // El frame ya se había separado de su página anterior: se devuelve para que
+            // una lectura fallida no reduzca el pool.
             free_frames_.push_back(frame_id);
             throw;
         }
@@ -162,8 +162,8 @@ std::span<std::byte, kPageSize> BufferPoolManager::NewPage(PageId& page_id) {
 
     Frame& frame = frames_[frame_id];
 
-    // A fresh page is known to be zeroed, so reading it back from disk would be
-    // wasted I/O.
+    // Se sabe que una página nueva está en ceros, así que leerla del disco sería
+    // E/S desperdiciada.
     std::ranges::fill(frame.data, std::byte{0});
     frame.page_id = allocated;
     frame.pin_count = 1;
@@ -190,8 +190,8 @@ bool BufferPoolManager::UnpinPage(PageId page_id, bool is_dirty) {
                            ", que no estaba fijada");
     }
 
-    // Dirtiness accumulates: one reader unpinning cleanly must not erase the
-    // fact that another writer modified the page.
+    // La suciedad se acumula: un lector que desfija sin cambios no debe borrar el
+    // hecho de que otro escritor modificó la página.
     if (is_dirty) {
         frame.is_dirty = true;
     }
@@ -234,8 +234,8 @@ bool BufferPoolManager::DeletePage(PageId page_id) {
         if (frame.pin_count > 0) {
             return false;
         }
-        // The page is about to be freed, so its contents are irrelevant: drop
-        // the dirty flag instead of writing bytes nobody will read.
+        // La página está por liberarse, así que su contenido es irrelevante: se descarta
+        // la marca de suciedad en lugar de escribir bytes que nadie leerá.
         frame.is_dirty = false;
         frame.is_occupied = false;
         frame.page_id = kInvalidPageId;

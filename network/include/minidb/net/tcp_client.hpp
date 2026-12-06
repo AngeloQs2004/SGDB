@@ -8,15 +8,15 @@
 
 namespace minidb::net {
 
-/// Blocking client of the SQL server: connect once, then send one statement at a
-/// time and wait for its reply.
+/// Cliente bloqueante del servidor SQL: se conecta una vez y luego envía una
+/// sentencia a la vez y espera su respuesta.
 class TcpClient {
 public:
-    /// Connects; throws std::runtime_error with a readable message on failure.
+    /// Se conecta; si falla, lanza std::runtime_error con un mensaje legible.
     void Connect(const std::string& host, std::uint16_t port);
 
-    /// Sends one statement and decodes the reply. On a transport or protocol failure
-    /// returns false with `error` filled; the connection is then unusable.
+    /// Envía una sentencia y decodifica la respuesta. Ante un fallo de transporte o de
+    /// protocolo devuelve false con `error` lleno; la conexión queda inutilizable.
     [[nodiscard]] bool Execute(const std::string& sql, WireReply& reply, std::string& error);
 
     [[nodiscard]] bool Connected() const { return socket_.Valid(); }
