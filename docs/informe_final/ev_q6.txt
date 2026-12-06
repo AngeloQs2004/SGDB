@@ -1,0 +1,14 @@
+ERROR SINTACTICO
+[1:1] error sintactico en linea 1, columna 1: se encontro id 'SELEC'; se esperaba: SELECT
+ERROR SEMANTICO
+[1:8] error SEM-02 columna inexistente: la columna 'zzz' no pertenece a la tabla 'estudiantes'
+ERROR LEXICO
+[1:8] Cadena sin cerrar
+ERROR SEMANTICO
+[1:39] error SEM-04 tipos incompatibles: no se puede comparar INT con VARCHAR en "edad = 'x'"
++----+
+| id |
++----+
+|  7 |
++----+
+(1 fila)  ejecución: 0.018 ms | respuesta total: 0.045 ms | acceso: IndexLookup(B+Tree)

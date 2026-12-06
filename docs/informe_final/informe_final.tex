@@ -1,0 +1,188 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\renewcommand{\contentsname}{Contenido}\renewcommand{\figurename}{Figura}\renewcommand{\tablename}{Tabla}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes,fit,backgrounds}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,columns=fullflexible,
+  keepspaces=true,showstringspaces=false,backgroundcolor=\color{black!3},
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1 {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\title{\textbf{Motor de Ejecución SQL en Disco y Servidor Concurrente}\\[2pt]
+\large Trabajo Final --- Estructuras de Datos Avanzadas\\
+Integración de la Fase 1 (almacenamiento) y la Fase 2 (compilador de consultas)}
+\author{Escuela Profesional de Ciencias de la Computación\\Repositorio: \url{https://github.com/AngeloQs2004/SGDB}}
+\date{5 de diciembre de 2026}
+\begin{document}
+\maketitle
+\tableofcontents
+\bigskip
+
+\section{Resumen}
+El sistema es un servidor de base de datos relacional de solo lectura (sentencias \texttt{SELECT}) escrito en C++20. Cada cliente se conecta por TCP y es atendido por un hilo propio que ejecuta el pipeline completo: \textit{Lexer} $\rightarrow$ \textit{Parser LL(1)} $\rightarrow$ \textit{Analizador semántico} $\rightarrow$ \textit{Ejecutor sobre archivos en disco} $\rightarrow$ respuesta. No hay fase de optimización: el ejecutor interpreta directamente el AST decorado por el analizador semántico (Práctica 6) y lee los registros reales de los archivos de la Fase 1.
+
+Resultados verificados: tres tablas pobladas (2\,000, 1\,000 y 5\,000 registros), consultas con \texttt{SELECT *}, proyección parcial, filtros relacionales y lógicos sobre INT, FLOAT, VARCHAR y BOOLEAN, consultas sin coincidencias, 6 clientes simultáneos sobre la misma tabla sin mezcla de resultados, aislamiento de errores léxicos, sintácticos y semánticos, y supervivencia del servidor ante clientes terminados abruptamente. Las pruebas automáticas se ejecutaron además bajo ThreadSanitizer y AddressSanitizer/UBSan sin ningún reporte.
+
+\section{Arquitectura}
+\subsection{Vista general cliente--servidor multihilo}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\small,>=Stealth,
+ box/.style={draw,rounded corners,align=center,minimum height=0.9cm,fill=blue!6},
+ shared/.style={draw,rounded corners,align=center,minimum height=0.9cm,fill=green!10},
+ disk/.style={draw,cylinder,shape border rotate=90,aspect=0.25,align=center,fill=orange!15,minimum height=1.1cm}]
+ \node[box] (c1) {db\_client 1};
+ \node[box,below=0.25cm of c1] (c2) {db\_client 2};
+ \node[box,below=0.25cm of c2] (c3) {db\_client $n$};
+ \node[box,right=2.4cm of c2,minimum width=2.6cm] (acc) {\textbf{TcpServer}\\hilo aceptador\\(poll + accept)};
+ \node[box,right=1.1cm of acc,yshift=1.2cm] (w1) {hilo 1};
+ \node[box,right=1.1cm of acc] (w2) {hilo 2};
+ \node[box,right=1.1cm of acc,yshift=-1.2cm] (w3) {hilo $n$};
+ \node[shared,right=1.0cm of w2,minimum width=3.0cm,yshift=1.5cm] (cat) {CatalogManager\\(solo lectura)};
+ \node[shared,right=1.0cm of w2,minimum width=3.0cm,yshift=-0.2cm] (se) {StorageEngine\\\texttt{shared\_mutex} por tabla\\Buffer Pool con mutex};
+ \node[disk,right=1.0cm of se,xshift=0.1cm] (d) {estudiantes.tbl\\cursos.tbl\\matriculas.tbl};
+ \foreach \i in {1,2,3}{\draw[<->] (c\i.east) -- (acc.west);}
+ \foreach \i in {1,2,3}{\draw[->] (acc.east) -- (w\i.west);}
+ \foreach \i in {1,2,3}{\draw[->] (w\i.east) -- (se.west);}
+ \draw[->] (w1.east) -- (cat.west);
+ \draw[<->] (se.east) -- (d.west);
+\end{tikzpicture}
+\caption{Cada conexión tiene su hilo. Los únicos objetos compartidos son el catálogo (inmutable) y el \texttt{StorageEngine} (internamente sincronizado).}
+\end{figure}
+
+\subsection{Pipeline por hilo}
+\[
+\text{recv trama}\rightarrow\text{Lexer}\rightarrow\text{Parser LL(1)}\rightarrow\text{Semántico}\rightarrow\text{QueryExecutor}\rightarrow\text{send trama}
+\]
+El AST, las tuplas y el \texttt{ResultSet} viven en la pila del hilo: nada de eso se comparte, de modo que \emph{no se mantiene ningún lock mientras se compila, se evalúa o se escribe la respuesta a un cliente lento}.
+
+\subsection{Módulos}
+\begin{center}
+\begin{tabular}{lp{9.2cm}}
+\toprule
+Directorio & Contenido \\
+\midrule
+\texttt{src/lexer}, \texttt{parser\_ll1}, \texttt{semantic\_analyzer} & Prácticas 4, 5 y 6 (sin cambios). \\
+\texttt{src/storage}, \texttt{buffer}, \texttt{catalog}, \texttt{index} & Fase 1: páginas, Buffer Pool LRU, catálogo, B+ Tree. Ampliada (ver \S\ref{sec:fase1}). \\
+\texttt{execution\_engine} & \texttt{StorageEngine}/\texttt{TableStore}/\texttt{TableScanner}, \texttt{ExpressionEvaluator}, \texttt{QueryExecutor}, \texttt{db\_populate}. \\
+\texttt{network} & Protocolo, \texttt{TcpServer}, \texttt{TcpClient}, \texttt{db\_server}, \texttt{db\_client}. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Integración con el almacenamiento de la Fase 1}\label{sec:fase1}
+La Fase 1 guarda \emph{una tabla por archivo}; una base con tres tablas son tres archivos (\texttt{data/*.tbl}), cada uno con su \texttt{DiskManager}, su \texttt{BufferPoolManager}, su \texttt{Catalog} (página 1), su \texttt{TableHeap} y, si la clave primaria es INT, un B+ Tree. El \texttt{TableStore} agrupa esos objetos. La ruta de cada archivo sale del catálogo semántico (\texttt{TABLE,estudiantes,data/estudiantes.tbl}).
+
+\paragraph{Validación disco--catálogo.} Al arrancar, el \texttt{StorageEngine} comprueba que cada archivo contenga la tabla esperada con las mismas columnas, en el mismo orden y con tipos equivalentes. Un archivo ausente o discordante detiene el servidor con un mensaje claro (nunca se crea una base vacía en silencio).
+
+\paragraph{Extensiones necesarias a la Fase 1.} El catálogo semántico declara tipos que la Fase 1 no tenía:
+\begin{itemize}
+\item \textbf{FLOAT} (binary64, 8 bytes) y \textbf{BOOLEAN} (1 byte) como tipos de columna almacenables. Se usa \texttt{double} y no \texttt{float}: así \texttt{nota = 13.7} compara dos doubles idénticos y no un float redondeado contra un literal exacto.
+\item Clave primaria \textbf{VARCHAR} (\texttt{cursos.codigo}). Solo las claves INT se indexan; esas tablas se leen por barrido secuencial.
+\item Un \textbf{Buffer Pool thread-safe} (siguiente sección).
+\end{itemize}
+Los tests de la Fase 1 se mantienen y se añadieron pruebas de ida y vuelta FLOAT/BOOLEAN, de byte corrupto y de concurrencia del pool.
+
+\paragraph{Deserialización.} \texttt{Record::DeserializeFrom} reconstruye los \texttt{Value} según el esquema físico y \texttt{TableStore::ToTuple} los convierte a \texttt{Datum} (INT$\rightarrow$int64, FLOAT$\rightarrow$double, VARCHAR$\rightarrow$string, BOOLEAN$\rightarrow$bool), el mismo \texttt{variant} que usan los literales del AST. Un valor que no coincide con el tipo de su columna lanza un error en lugar de producir basura.
+
+\section{Estrategia de sincronización del acceso a disco}\label{sec:sync}
+Las operaciones son de solo lectura, pero el \emph{buffer pool} sí tiene estado mutable (tabla de páginas, lista LRU, contadores, posición del \texttt{fstream}). Se usan tres niveles, de afuera hacia adentro:
+
+\begin{enumerate}
+\item \textbf{\texttt{std::shared\_mutex} por tabla} (\texttt{TableStore}). Cada consulta lo toma en modo \emph{compartido} durante todo su barrido (RAII dentro de \texttt{TableScanner}); cualquier número de lectores avanza a la vez. Un mantenimiento que reescriba el archivo toma el modo \emph{exclusivo} y espera a los lectores. Tablas distintas tienen locks y pools distintos, así que no compiten.
+\item \textbf{\texttt{std::mutex} dentro del \texttt{BufferPoolManager}}. Protege únicamente la contabilidad del pool (\texttt{FetchPage}, \texttt{UnpinPage}, \texttt{NewPage}, \ldots) y el acceso al \texttt{DiskManager}, que solo se alcanza a través del pool. Como todo byte llega por ahí, \emph{ningún hilo comparte un puntero de archivo}: el \texttt{seekg/read} ocurre siempre bajo el mutex. La sección crítica dura microsegundos.
+\item \textbf{\emph{Pin count}}. Una página fijada nunca es víctima del reemplazo LRU, por lo que el lector puede usar sus bytes después de soltar el mutex del pool. Varios lectores de la misma página son seguros porque un \texttt{SELECT} nunca la escribe. Los \texttt{PageGuard} (RAII) garantizan el \texttt{Unpin} aun con excepciones.
+\end{enumerate}
+
+\paragraph{Cursor propio por hilo.} Cada \texttt{TableScanner} guarda solo un \texttt{PageId} (su cursor) y lee página a página (\texttt{ForEachRecordInPage}: una ida al pool por página, no por registro). Dos consultas sobre la misma tabla tienen dos cursores independientes.
+
+\paragraph{Pool agotado: espera acotada, no bloqueo infinito.} Si todos los frames están fijados, \texttt{FetchPage} espera en una \texttt{condition\_variable} hasta que otro hilo libere uno, con un plazo (5 s por defecto); vencido el plazo lanza un error que se devuelve al cliente como \texttt{ERROR}. Como cada hilo fija a lo sumo dos páginas a la vez y el plazo es finito, no hay interbloqueo. Al re-despertar, \texttt{FetchPage} vuelve a comprobar si otro hilo cargó la misma página mientras esperaba, para no duplicar un frame.
+
+\paragraph{Ausencia de interbloqueos.} El orden de adquisición es único: lock de tabla $\rightarrow$ mutex del pool; el mutex del pool nunca se mantiene mientras se pide otro lock. El \texttt{ExpressionEvaluator} no tiene estado (todos sus métodos son estáticos) y el catálogo semántico es inmutable tras la carga.
+
+\paragraph{Verificación.} Las pruebas de concurrencia se compilaron con \texttt{-fsanitize=thread} y con \texttt{-fsanitize=address,undefined}: 0 reportes en las 17 pruebas del motor y las 13 de red.
+
+\section{Evaluación directa del AST}
+\paragraph{\texttt{ExpressionEvaluator}.} Recorrido recursivo \emph{postorden}: se evalúan los operandos y luego el operador. \texttt{ColumnNode} lee el valor de la tupla en su ordinal resuelto; \texttt{LiteralNode} devuelve su valor; \texttt{CastNode} promueve INT$\rightarrow$FLOAT; \texttt{BinaryExprNode} aplica $=,\ <>,\ <,\ >,\ <=,\ >=$ (numéricos con promoción, cadenas byte a byte, BOOLEAN solo $=$ y $<>$) o \texttt{AND}/\texttt{OR}. La precedencia ($\mathrm{AND}>\mathrm{OR}$) ya está codificada en la forma del árbol que construye el parser.
+
+\paragraph{\texttt{QueryExecutor}.} Por cada tupla: (1) evalúa el WHERE; (2) si se cumple, proyecta solo las columnas de la lista del AST (ya expandida si fue \texttt{SELECT *}). Mide el tiempo en milisegundos con \texttt{steady\_clock} y reporta filas leídas, páginas leídas y ruta de acceso.
+
+\paragraph{Acceso indexado.} Si el WHERE contiene, alcanzable solo a través de \texttt{AND}, un conjunto \texttt{pk = <entero>} y la tabla tiene B+ Tree, se consulta el índice y se lee un único registro; el WHERE \emph{completo} se evalúa igualmente sobre él, de modo que los demás conjuntos conservan su significado. Bajo un \texttt{OR} el índice no se usa (perdería filas). Una prueba compara índice y barrido para varios identificadores y exige resultados idénticos.
+
+\section{Protocolo de comunicación}
+Mensajes con \textbf{prefijo de longitud}: 4 bytes (uint32, big endian) + carga útil. Se eligió sobre un delimitador (\texttt{<EOF>}) porque la carga puede contener cualquier byte sin desincronizar el flujo y el receptor sabe exactamente cuántos bytes esperar. TCP es un flujo de bytes: una sola \texttt{recv} puede devolver media cabecera o el final de un mensaje pegado al inicio del siguiente, por lo que toda lectura pasa por \texttt{RecvAll}, que repite hasta completar. Hay un límite de 1\,MiB por petición.
+
+\begin{lstlisting}
+Peticion : una sentencia SQL (UTF-8), o el comando  .tables
+Respuesta OK:                      Respuesta ERROR:
+  OK                                 ERROR
+  TIME<TAB><ms>                      <ETAPA>   (LEXICO|SINTACTICO|SEMANTICO|
+  ROWS<TAB><n>                                  EJECUCION|PROTOCOLO)
+  PATH<TAB><SeqScan|IndexLookup..>   <mensaje, puede ocupar varias lineas>
+  COLS<TAB><k>
+  <nombre><TAB><tipo>   (k lineas)
+  <celda><TAB><celda>.. (n lineas; se escapan \ \t \n \r)
+\end{lstlisting}
+
+La distinción \texttt{OK}/\texttt{ERROR} y la etapa del error permiten al cliente mostrar el mensaje apropiado. Una conexión que se cierra \emph{entre} mensajes es una despedida normal; cerrada \emph{dentro} de un mensaje (cabecera sin cuerpo completo) es una trama truncada y solo termina esa sesión.
+
+\section{Servidor concurrente y aislamiento de fallos}
+\begin{itemize}
+\item \textbf{Hilo por cliente} (\texttt{std::thread}). El hilo aceptador usa \texttt{poll} con plazo de 200\,ms para notar la señal de parada, acepta, y registra el \texttt{Worker}. Un límite configurable de clientes responde \texttt{ERROR PROTOCOLO} a los excedentes.
+\item \textbf{Errores léxicos, sintácticos y semánticos}: el pipeline no lanza; cada etapa informa y la sesión continúa. Cualquier excepción durante la ejecución se captura en el hilo y se devuelve como \texttt{ERROR EJECUCION}.
+\item \textbf{Desconexiones abruptas}: \texttt{recv}/\texttt{send} fallidos terminan únicamente ese hilo. Se ignora \texttt{SIGPIPE} y se envía con \texttt{MSG\_NOSIGNAL}, de modo que escribir a un cliente muerto es un error de retorno y no mata al proceso.
+\item \textbf{Liberación de recursos}: el socket es un \texttt{Fd} (RAII); el aceptador recoge periódicamente los hilos terminados y los une (\texttt{join}). Al detener el servidor (Ctrl+C) se hace \texttt{shutdown} de todos los sockets para despertar a los hilos bloqueados y se esperan todos.
+\item \textbf{Cliente}: REPL con sentencias terminadas en \texttt{;} (pueden ocupar varias líneas), tabla alineada (números a la derecha), total de filas, tiempo de ejecución en el servidor y tiempo total de respuesta.
+\end{itemize}
+
+\section{Datos y pruebas}
+\texttt{db\_populate} genera datos sintéticos deterministas (generador propio \textit{splitmix64}, idéntico en cualquier compilador): \texttt{estudiantes} 2\,000, \texttt{cursos} 1\,000 y \texttt{matriculas} 5\,000 registros (requisito: $\geq1\,000$ cada una).
+
+\begin{center}
+\begin{tabular}{llp{7.5cm}}
+\toprule
+Suite & Pruebas & Qué demuestra \\
+\midrule
+Fase 1 (6 suites) & 135 & Regresión del almacenamiento, FLOAT/BOOLEAN, Buffer Pool concurrente (lectores con expulsión, espera por frame, plazo acotado). \\
+\texttt{execution\_test} & 17 & Cada consulta se compara con un resultado esperado calculado con código C++ independiente sobre 1\,200/1\,000/1\,500 registros: operadores, FLOAT exacto, promoción, AND/OR, 0 filas, índice vs.\ barrido, 8 hilos $\times$ 25 consultas sin diferencias, lock exclusivo. \\
+\texttt{network\_test} & 13 & Protocolo; petición byte a byte; tres peticiones pegadas; errores sin cortar la sesión; desconexión abrupta, trama truncada, mensaje de 3\,GB y basura binaria; límite de clientes; 6 clientes en la misma tabla con resultados exactos; 8 hilos con conexión/desconexión constante. \\
+\texttt{run\_concurrency\_demo.sh} & 12 chequeos & Procesos reales: 6 \texttt{db\_client} en paralelo $\times$ 20 rondas, errores, clientes terminados con \texttt{SIGKILL}. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Capturas de ejecución}
+\subsection{Proyección parcial y total de filas}
+\lstinputlisting{ev_q1.txt}
+\subsection{Filtro compuesto (AND) sobre INT, BOOLEAN y FLOAT}
+\lstinputlisting{ev_q2.txt}
+\subsection{Consulta válida sin coincidencias (0 filas, la conexión sigue abierta)}
+\lstinputlisting{ev_q3.txt}
+\subsection{Acceso por B+ Tree}
+\lstinputlisting{ev_q5.txt}
+\subsection{Errores léxico, sintáctico y semántico en una misma sesión}
+\lstinputlisting{ev_q6.txt}
+\subsection{Seis clientes simultáneos y cierre forzado de clientes (\texttt{run\_concurrency\_demo.sh})}
+\lstinputlisting{ev_demo.txt}
+\subsection{Registro del servidor (extracto)}
+\lstinputlisting{ev_server.txt}
+
+\section{Compilación y uso}
+\begin{lstlisting}[language=bash]
+cmake -S . -B build && cmake --build build -j
+./build/db_populate --force            # regenera data/*.tbl (opcional: ya incluidos)
+./build/db_server -p 5432              # terminal 1
+./build/db_client -p 5432              # terminales 2..n   (.tables, \q)
+ctest --test-dir build                 # todas las pruebas
+scripts/run_concurrency_demo.sh build  # prueba con procesos reales
+\end{lstlisting}
+
+\section{Limitaciones}
+Solo \texttt{SELECT} de una tabla (la gramática de la Práctica 5 no tiene paréntesis, \texttt{JOIN} ni \texttt{NULL}); el índice cubre igualdad sobre clave primaria INT (el B+ Tree de la Fase 1 no expone rangos); los resultados se arman en memoria antes de enviarse. Un servidor de mayor escala transmitiría por lotes y paginaría el resultado.
+\end{document}

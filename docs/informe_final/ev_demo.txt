@@ -1,0 +1,21 @@
+== 1. Referencia: cada consulta ejecutada sola ==
+== 2. 6 clientes simultaneos, 20 rondas cada uno ==
+  [OK]    cliente 0 recibio solo su resultado
+  [OK]    cliente 1 recibio solo su resultado
+  [OK]    cliente 2 recibio solo su resultado
+  [OK]    cliente 3 recibio solo su resultado
+  [OK]    cliente 4 recibio solo su resultado
+  [OK]    cliente 5 recibio solo su resultado
+== 3. Errores en una sesion mientras otras trabajan ==
+  [OK]    error sintactico informado
+  [OK]    error semantico informado
+  [OK]    error lexico informado
+  [OK]    la sesion siguio y respondio la consulta valida
+== 4. Cierre forzado de clientes a mitad de una consulta pesada ==
+  [OK]    el servidor sigue vivo tras morir 3 clientes
+  [OK]    y atiende a un cliente nuevo
+== 5. Registro del servidor ==
+  conexiones atendidas: 131
+  desconexiones detectadas y recursos liberados: 131
+  deteniendo: 131 conexiones, 185 consultas correctas, 3 con error
+TODAS LAS PRUEBAS PASARON

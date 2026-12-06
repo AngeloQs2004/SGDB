@@ -1,0 +1,14 @@
+db_server escuchando en 0.0.0.0:5601
+catálogo: semantic_analyzer/catalog/esquema.csv (3 tablas)
+  cursos: 1000 registros, sin índice
+  estudiantes: 2000 registros, índice B+ Tree
+  matriculas: 5000 registros, índice B+ Tree
+Ctrl+C para detener.
+[cliente 1] conectado desde 127.0.0.1:55724
+  ok 4 filas (SeqScan): SELECT id, nombre, edad, nota FROM estudiantes WHERE id <= 4;
+[cliente 1] se desconectó
+[cliente 1] sesión cerrada tras 1 sentencias
+[cliente 2] conectado desde 127.0.0.1:55738
+  ok 4 filas (SeqScan): SELECT nombre, nota FROM estudiantes WHERE edad = 20 AND activo = TRUE AND nota >= 19.5;
+[cliente 2] se desconectó
+[cliente 2] sesión cerrada tras 1 sentencias
