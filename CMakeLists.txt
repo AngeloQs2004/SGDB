@@ -137,13 +137,6 @@ target_link_libraries(db_server PRIVATE minidb_net_server)
 add_executable(db_client network/src/db_client_main.cpp)
 target_link_libraries(db_client PRIVATE minidb_net_common)
 
-# TODO: habilitar cuando se suban los fuentes que faltan (src/database, parser,
-# execution, vector, index/hash_index y src/btree_demo.cpp); hoy solo existe
-# src/main.cpp, que depende de minidb/database/database.hpp.
-# add_executable(minidb src/main.cpp)
-# target_link_libraries(minidb PRIVATE minidb_core)
-# add_executable(btree_demo src/btree_demo.cpp)
-# target_link_libraries(btree_demo PRIVATE minidb_core)
 
 if(MINIDB_BUILD_TESTS)
     find_package(GTest REQUIRED)

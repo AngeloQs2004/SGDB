@@ -3,3 +3,4 @@ build/
 *.db
 .vscode/
 .idea/
+build_verificacion/
