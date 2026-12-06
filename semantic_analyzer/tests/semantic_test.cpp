@@ -23,19 +23,19 @@ const CatalogManager& Catalog() {
     return catalog;
 }
 
-PipelineResult Run(const std::string& sql, DuplicatePolicy policy = DuplicatePolicy::kReject) {
+PipelineResult RunSql(const std::string& sql, DuplicatePolicy policy = DuplicatePolicy::kReject) {
     return RunPipeline(sql, Catalog(), policy);
 }
 
 void ExpectValid(const std::string& sql) {
-    const PipelineResult r = Run(sql);
+    const PipelineResult r = RunSql(sql);
     EXPECT_TRUE(r.Ok()) << sql << "\n"
                         << (r.semantic.errors.empty() ? "" : r.semantic.errors[0].Format());
 }
 
 // Un unico error semantico del tipo indicado; devuelve el diagnostico.
 SemanticDiagnostic ExpectSemanticError(const std::string& sql, K kind) {
-    const PipelineResult r = Run(sql);
+    const PipelineResult r = RunSql(sql);
     EXPECT_EQ(r.stage, Stage::kSemantic) << sql;
     EXPECT_EQ(r.semantic.errors.size(), 1U) << sql;
     if (r.semantic.errors.empty()) {
@@ -154,7 +154,7 @@ TEST(CatalogTest, SuggestsSimilarNames) {
 // ===========================================================================
 
 TEST(AstBuilderTest, BuildsProjectionTableAndNoWhere) {
-    PipelineResult r = Run("SELECT nombre, edad FROM estudiantes;");
+    PipelineResult r = RunSql("SELECT nombre, edad FROM estudiantes;");
     ASSERT_TRUE(r.Ok());
     const SelectStmtNode& s = *r.ast;
     ASSERT_EQ(s.Projections().size(), 2U);
@@ -167,7 +167,7 @@ TEST(AstBuilderTest, BuildsProjectionTableAndNoWhere) {
 
 TEST(AstBuilderTest, AndBindsTighterThanOrAndBothAreLeftAssociative) {
     // a OR b AND c OR d  ==>  ((a OR (b AND c)) OR d)
-    PipelineResult r = Run(
+    PipelineResult r = RunSql(
         "SELECT * FROM estudiantes WHERE edad = 1 OR edad = 2 AND edad = 3 OR edad = 4;");
     ASSERT_TRUE(r.Ok());
     EXPECT_EQ(ToSql(*r.ast->Where()), "edad = 1 OR edad = 2 AND edad = 3 OR edad = 4");
@@ -212,7 +212,7 @@ TEST(AstBuilderTest, LiteralsAreTypedDuringConstruction) {
 }
 
 TEST(AstBuilderTest, NodesInheritTokenPositions) {
-    PipelineResult r = Run("SELECT nombre\nFROM estudiantes\nWHERE edad >= 18;");
+    PipelineResult r = RunSql("SELECT nombre\nFROM estudiantes\nWHERE edad >= 18;");
     ASSERT_TRUE(r.Ok());
     EXPECT_EQ(ColumnAt(*r.ast, 0).Pos().line, 1U);
     EXPECT_EQ(ColumnAt(*r.ast, 0).Pos().column, 8U);
@@ -244,7 +244,7 @@ TEST(SemanticValidTest, SpecificProjection) {
 }
 
 TEST(SemanticValidTest, ResolvesColumnsAgainstTheFromTable) {
-    PipelineResult r = Run("SELECT carrera, id FROM estudiantes;");
+    PipelineResult r = RunSql("SELECT carrera, id FROM estudiantes;");
     ASSERT_TRUE(r.Ok());
     EXPECT_EQ(r.ast->From()->Resolved(), Catalog().FindTable("estudiantes"));
     EXPECT_EQ(ColumnAt(*r.ast, 0).Resolved()->ordinal, 6U);
@@ -254,7 +254,7 @@ TEST(SemanticValidTest, ResolvesColumnsAgainstTheFromTable) {
 }
 
 TEST(SemanticValidTest, StarExpandsToOrderedColumnList) {
-    PipelineResult r = Run("SELECT * FROM matriculas;");
+    PipelineResult r = RunSql("SELECT * FROM matriculas;");
     ASSERT_TRUE(r.Ok());
     const TableInfo* t = Catalog().FindTable("matriculas");
     ASSERT_EQ(r.ast->Projections().size(), t->columns.size());
@@ -278,7 +278,7 @@ TEST(SemanticValidTest, CompoundWhereExpressions) {
 }
 
 TEST(SemanticValidTest, WhereIsDecoratedAsBoolean) {
-    PipelineResult r = Run("SELECT * FROM estudiantes WHERE edad > 1 AND nota < 2.0;");
+    PipelineResult r = RunSql("SELECT * FROM estudiantes WHERE edad > 1 AND nota < 2.0;");
     ASSERT_TRUE(r.Ok());
     EXPECT_EQ(r.ast->Where()->Type(), DataType::kBoolean);
     const auto& logic = dynamic_cast<BinaryExprNode&>(*r.ast->Where());
@@ -287,7 +287,7 @@ TEST(SemanticValidTest, WhereIsDecoratedAsBoolean) {
 }
 
 TEST(SemanticValidTest, IntIsPromotedToFloatWithImplicitCast) {
-    PipelineResult r = Run("SELECT * FROM estudiantes WHERE nota > 15;");
+    PipelineResult r = RunSql("SELECT * FROM estudiantes WHERE nota > 15;");
     ASSERT_TRUE(r.Ok());
     const auto& cmp = dynamic_cast<BinaryExprNode&>(*r.ast->Where());
     const auto* cast = dynamic_cast<const CastNode*>(&cmp.Right());
@@ -296,14 +296,14 @@ TEST(SemanticValidTest, IntIsPromotedToFloatWithImplicitCast) {
     EXPECT_EQ(cast->Operand().Type(), DataType::kInt);
     EXPECT_EQ(dynamic_cast<const CastNode*>(&cmp.Left()), nullptr);
 
-    PipelineResult r2 = Run("SELECT * FROM cursos WHERE creditos = 4.0;");
+    PipelineResult r2 = RunSql("SELECT * FROM cursos WHERE creditos = 4.0;");
     ASSERT_TRUE(r2.Ok());
     const auto& cmp2 = dynamic_cast<BinaryExprNode&>(*r2.ast->Where());
     EXPECT_NE(dynamic_cast<const CastNode*>(&cmp2.Left()), nullptr);
 }
 
 TEST(SemanticValidTest, PrintsDecoratedAst) {
-    PipelineResult r = Run("SELECT nombre FROM estudiantes WHERE nota > 15;");
+    PipelineResult r = RunSql("SELECT nombre FROM estudiantes WHERE nota > 15;");
     ASSERT_TRUE(r.Ok());
     const std::string tree = PrintAst(*r.ast, false);
     EXPECT_NE(tree.find("SelectStmt"), std::string::npos) << tree;
@@ -363,7 +363,7 @@ TEST(SemanticErrorTest, UnknownColumnSuggestion) {
 }
 
 TEST(SemanticErrorTest, ReportsAllErrorsInOnePass) {
-    const PipelineResult r = Run(
+    const PipelineResult r = RunSql(
         "SELECT x, nombre, y FROM estudiantes WHERE z = 1 AND edad = 'a' OR nombre > 2;");
     ASSERT_EQ(r.stage, Stage::kSemantic);
     ASSERT_EQ(r.semantic.errors.size(), 5U);
@@ -386,11 +386,11 @@ TEST(SemanticDuplicateTest, RejectPolicyIsTheDefault) {
 }
 
 TEST(SemanticDuplicateTest, WarnPolicyAcceptsTheQuery) {
-    const PipelineResult r = Run("SELECT id, id FROM cursos;", DuplicatePolicy::kWarn);
+    const PipelineResult r = RunSql("SELECT id, id FROM cursos;", DuplicatePolicy::kWarn);
     // 'id' no existe en cursos: el error de columna gana sobre el duplicado.
     EXPECT_FALSE(r.Ok());
 
-    const PipelineResult ok = Run("SELECT codigo, codigo FROM cursos;", DuplicatePolicy::kWarn);
+    const PipelineResult ok = RunSql("SELECT codigo, codigo FROM cursos;", DuplicatePolicy::kWarn);
     EXPECT_TRUE(ok.Ok());
     ASSERT_EQ(ok.semantic.warnings.size(), 1U);
     EXPECT_EQ(ok.semantic.warnings[0].kind, K::kDuplicateColumn);
@@ -436,7 +436,7 @@ TEST(SemanticTypeTest, IntegerLiteralOutOfRange) {
 }
 
 TEST(SemanticTypeTest, ErrorsInsideCompoundConditionKeepTheirPositions) {
-    const PipelineResult r = Run(
+    const PipelineResult r = RunSql(
         "SELECT * FROM estudiantes\nWHERE edad > 18 AND\n      nombre = 5 OR nota > 1;");
     ASSERT_EQ(r.semantic.errors.size(), 1U);
     EXPECT_EQ(r.semantic.errors[0].pos.line, 3U);
@@ -484,7 +484,7 @@ TEST(SemanticTypeTest, WhereMustBeBoolean) {
 // ===========================================================================
 
 TEST(PipelineTest, LexicalErrorsStopBeforeSemantics) {
-    const PipelineResult r = Run("SELECT nombre # FROM alumnos;");
+    const PipelineResult r = RunSql("SELECT nombre # FROM alumnos;");
     EXPECT_EQ(r.stage, Stage::kLexical);
     EXPECT_EQ(r.ast, nullptr);
     EXPECT_TRUE(r.semantic.errors.empty());  // 'alumnos' no llega a revisarse
@@ -494,7 +494,7 @@ TEST(PipelineTest, SyntaxErrorsStopBeforeSemantics) {
     for (const std::string sql : {"SELECT * WHERE edad > 18 FROM alumnos;",
                                   "SELECT nombre FROM ;", "SELECT nombre FROM alumnos",
                                   "SELECT * FROM alumnos WHERE edad >= ;"}) {
-        const PipelineResult r = Run(sql);
+        const PipelineResult r = RunSql(sql);
         EXPECT_EQ(r.stage, Stage::kSyntax) << sql;
         EXPECT_EQ(r.ast, nullptr) << sql;
         EXPECT_TRUE(r.semantic.errors.empty()) << sql;
@@ -511,7 +511,7 @@ TEST(PipelineTest, EveryGrammarProductionBuildsAnAst) {
     };
     std::vector<bool> used(25, false);
     for (const std::string& q : queries) {
-        const PipelineResult r = Run(q);
+        const PipelineResult r = RunSql(q);
         ASSERT_NE(r.ast, nullptr) << q;  // puede tener errores semanticos, pero hay AST
         for (int rule : r.parse.derivation) {
             used[static_cast<std::size_t>(rule)] = true;

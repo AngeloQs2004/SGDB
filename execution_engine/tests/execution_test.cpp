@@ -33,19 +33,19 @@ namespace {
 using namespace td;
 
 /// SQL -> rows rendered as "v1|v2|...", sorted, plus the result itself.
-struct Run {
+struct QueryRun {
     ResultSet result;
     std::vector<std::string> rows;
 };
 
-Run Query(const std::string& sql) {
+QueryRun Query(const std::string& sql) {
     Dataset& data = Data();
     semantic::PipelineResult pipeline = semantic::RunPipeline(sql, data.catalog);
     if (!pipeline.Ok()) {
         throw std::runtime_error("la consulta no compila: " + sql);
     }
     QueryExecutor executor(*data.engine);
-    Run run;
+    QueryRun run;
     run.result = executor.Execute(*pipeline.ast);
     for (const Tuple& tuple : run.result.rows) {
         std::string line;
@@ -132,7 +132,7 @@ TEST(TableScannerTest, ReturnsEveryRecordWithItsTypesIntact) {
 }
 
 TEST(ExecutorTest, SelectStarReturnsEveryRowAndColumn) {
-    const Run run = Query("SELECT * FROM estudiantes;");
+    const QueryRun run = Query("SELECT * FROM estudiantes;");
     EXPECT_EQ(run.result.rows.size(), static_cast<std::size_t>(kStudents));
     ASSERT_EQ(run.result.columns.size(), 6u);
     EXPECT_EQ(run.result.columns[0].name, "id");
@@ -143,7 +143,7 @@ TEST(ExecutorTest, SelectStarReturnsEveryRowAndColumn) {
 }
 
 TEST(ExecutorTest, PartialProjectionKeepsRequestedOrder) {
-    const Run run = Query("SELECT nota, nombre FROM estudiantes WHERE id = 7;");
+    const QueryRun run = Query("SELECT nota, nombre FROM estudiantes WHERE id = 7;");
     ASSERT_EQ(run.result.columns.size(), 2u);
     EXPECT_EQ(run.result.columns[0].name, "nota");
     EXPECT_EQ(run.rows, (std::vector<std::string>{Fmt(Grade(7)) + "|" + Name(7)}));
@@ -157,7 +157,7 @@ TEST(ExecutorTest, RelationalOperatorsOnIntegers) {
         {"<=", [](int id) { return Age(id) <= 20; }},  {">=", [](int id) { return Age(id) >= 20; }},
     };
     for (const Case& c : cases) {
-        const Run run = Query("SELECT id FROM estudiantes WHERE edad " + c.op + " 20;");
+        const QueryRun run = Query("SELECT id FROM estudiantes WHERE edad " + c.op + " 20;");
         EXPECT_EQ(run.rows, Expect(kStudents, c.keep, [](int id) { return std::to_string(id); }))
             << "operador " << c.op;
     }
@@ -165,7 +165,7 @@ TEST(ExecutorTest, RelationalOperatorsOnIntegers) {
 
 TEST(ExecutorTest, FloatComparisonIsExactAndPromotesIntegers) {
     // 13.7 has no exact binary form; stored and literal doubles must still match.
-    Run run = Query("SELECT id FROM estudiantes WHERE nota = 13.7;");
+    QueryRun run = Query("SELECT id FROM estudiantes WHERE nota = 13.7;");
     EXPECT_EQ(run.rows, Expect(kStudents, [](int id) { return Grade(id) == 13.7; },
                                [](int id) { return std::to_string(id); }));
     EXPECT_FALSE(run.rows.empty());
@@ -182,7 +182,7 @@ TEST(ExecutorTest, FloatComparisonIsExactAndPromotesIntegers) {
 }
 
 TEST(ExecutorTest, StringAndBooleanPredicates) {
-    Run run = Query("SELECT id FROM estudiantes WHERE carrera = 'Civil';");
+    QueryRun run = Query("SELECT id FROM estudiantes WHERE carrera = 'Civil';");
     EXPECT_EQ(run.rows, Expect(kStudents, [](int id) { return Career(id) == "Civil"; },
                                [](int id) { return std::to_string(id); }));
 
@@ -201,7 +201,7 @@ TEST(ExecutorTest, StringAndBooleanPredicates) {
 
 TEST(ExecutorTest, CompoundPredicatesAndPrecedence) {
     // AND binds tighter than OR: a OR b AND c  ==  a OR (b AND c)
-    Run run = Query("SELECT id FROM estudiantes WHERE edad = 17 OR edad = 18 AND nota > 10;");
+    QueryRun run = Query("SELECT id FROM estudiantes WHERE edad = 17 OR edad = 18 AND nota > 10;");
     EXPECT_EQ(run.rows, Expect(kStudents,
                                [](int id) { return Age(id) == 17 || (Age(id) == 18 && Grade(id) > 10); },
                                [](int id) { return std::to_string(id); }));
@@ -229,14 +229,14 @@ TEST(ExecutorTest, ValidQueriesWithNoMatchesReturnZeroRows) {
                             "SELECT id FROM estudiantes WHERE edad < 17;",
                             "SELECT id FROM estudiantes WHERE id = 99999;",
                             "SELECT id FROM estudiantes WHERE id = 5 AND edad > 100;"}) {
-        const Run run = Query(sql);
+        const QueryRun run = Query(sql);
         EXPECT_EQ(run.rows.size(), 0u) << sql;
         EXPECT_EQ(run.result.columns.empty(), false);
     }
 }
 
 TEST(ExecutorTest, OtherTablesWithVarcharPrimaryKey) {
-    Run run = Query("SELECT codigo, creditos FROM cursos WHERE obligatorio = TRUE AND creditos >= 5;");
+    QueryRun run = Query("SELECT codigo, creditos FROM cursos WHERE obligatorio = TRUE AND creditos >= 5;");
     EXPECT_EQ(run.rows,
               Expect(kCourses, [](int n) { return n % 2 == 0 && 1 + n % 6 >= 5; },
                      [](int n) { return Code(n) + "|" + std::to_string(1 + n % 6); }));
@@ -248,7 +248,7 @@ TEST(ExecutorTest, OtherTablesWithVarcharPrimaryKey) {
 }
 
 TEST(ExecutorTest, PrimaryKeyEqualityUsesTheIndexAndKeepsOtherConjuncts) {
-    Run run = Query("SELECT * FROM estudiantes WHERE id = 500;");
+    QueryRun run = Query("SELECT * FROM estudiantes WHERE id = 500;");
     EXPECT_EQ(run.result.access_path, "IndexLookup(B+Tree)");
     EXPECT_EQ(run.result.rows_scanned, 1u);
     ASSERT_EQ(run.rows.size(), 1u);
