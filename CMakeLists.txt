@@ -9,6 +9,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+find_package(Threads REQUIRED)
+
 option(MINIDB_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(MINIDB_BUILD_TESTS "Build the unit and integration tests" ON)
 
@@ -98,6 +100,23 @@ target_link_libraries(minidb_semantic PUBLIC minidb_parser minidb_warnings minid
 add_executable(sql_semantic semantic_analyzer/src/sql_semantic_main.cpp)
 target_link_libraries(sql_semantic PRIVATE minidb_semantic)
 
+# Motor de ejecucion (Trabajo Final). Vive en execution_engine/: adaptador de
+# almacenamiento thread-safe sobre los archivos de la Fase 1, evaluador de
+# expresiones del AST y ejecutor de consultas.
+add_library(minidb_exec
+    execution_engine/src/tuple.cpp
+    execution_engine/src/storage_engine.cpp
+    execution_engine/src/expression_evaluator.cpp
+    execution_engine/src/query_executor.cpp)
+
+target_include_directories(minidb_exec PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/execution_engine/include)
+target_link_libraries(minidb_exec PUBLIC minidb_core minidb_semantic Threads::Threads)
+
+# Genera los archivos de datos (un archivo de la Fase 1 por tabla) con datos
+# sinteticos deterministas: db_populate [-c catalogo.csv] [-r raiz] [--rows N]
+add_executable(db_populate execution_engine/tools/populate_db.cpp)
+target_link_libraries(db_populate PRIVATE minidb_exec)
+
 # TODO: habilitar cuando se suban los fuentes que faltan (src/database, parser,
 # execution, vector, index/hash_index y src/btree_demo.cpp); hoy solo existe
 # src/main.cpp, que depende de minidb/database/database.hpp.
@@ -136,6 +155,10 @@ if(MINIDB_BUILD_TESTS)
     target_compile_definitions(semantic_test PRIVATE
         MINIDB_CATALOG_CSV="${CMAKE_CURRENT_SOURCE_DIR}/semantic_analyzer/catalog/esquema.csv")
     gtest_discover_tests(semantic_test DISCOVERY_MODE PRE_TEST)
+
+    add_executable(execution_test execution_engine/tests/execution_test.cpp)
+    target_link_libraries(execution_test PRIVATE minidb_exec GTest::gtest_main)
+    gtest_discover_tests(execution_test DISCOVERY_MODE PRE_TEST)
 
     foreach(test_source IN LISTS MINIDB_TEST_SOURCES)
         get_filename_component(test_name ${test_source} NAME_WE)
