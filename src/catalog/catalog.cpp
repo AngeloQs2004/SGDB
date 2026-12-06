@@ -96,7 +96,9 @@ void Catalog::Load() {
         const std::uint8_t type_byte = serialization::ReadU8(page, base + kTableNameFieldSize);
         if (type_byte != static_cast<std::uint8_t>(ColumnType::kInteger) &&
             type_byte != static_cast<std::uint8_t>(ColumnType::kVarchar) &&
-            type_byte != static_cast<std::uint8_t>(ColumnType::kVector)) {
+            type_byte != static_cast<std::uint8_t>(ColumnType::kVector) &&
+            type_byte != static_cast<std::uint8_t>(ColumnType::kFloat) &&
+            type_byte != static_cast<std::uint8_t>(ColumnType::kBoolean)) {
             throw StorageError("El catálogo declara un tipo de columna desconocido (" +
                                std::to_string(type_byte) + ") en la columna '" + column.name + "'");
         }

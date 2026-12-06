@@ -1,0 +1,9 @@
++------------------------+------+
+| nombre                 | nota |
++------------------------+------+
+| Pedro Paredes Castillo | 19.8 |
+| Sofia Rojas Flores     | 19.7 |
+| Daniela Paredes Torres | 20.0 |
+| Natalia Ramos Chavez   | 19.7 |
++------------------------+------+
+(4 filas)  ejecución: 1.282 ms | respuesta total: 1.389 ms | acceso: SeqScan

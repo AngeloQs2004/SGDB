@@ -26,7 +26,10 @@ using Vector = std::vector<float>;
 ///
 /// This lives in common/ rather than next to Record because the parser needs it
 /// to represent literals, and the parsing layer must not depend on storage.
-using Value = std::variant<std::int32_t, std::string, Vector, float>;
+///
+/// `double` and `bool` are the stored FLOAT and BOOLEAN column types. They are
+/// appended after `float` so the index of every older alternative is unchanged.
+using Value = std::variant<std::int32_t, std::string, Vector, float, double, bool>;
 
 /// Human-readable form. A vector is abbreviated to its first components followed
 /// by its dimension, because a 128-dimension embedding printed in full would make

@@ -1,8 +1,12 @@
 #pragma once
 
 #include <array>
+#include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -46,6 +50,21 @@ struct BufferPoolStatistics {
 /// modified page must be reported through UnpinPage(id, true). Losing that flag
 /// is exactly the "dirty pages are not synchronised" failure, so the dirty bit
 /// is only ever cleared right after a successful write.
+///
+/// Thread safety (added for the concurrent server). Every public method takes
+/// one internal mutex, so the page table, the free list, the LRU replacer, the
+/// counters and the DiskManager's file stream are only ever touched by one
+/// thread at a time. The mutex protects the *pool's bookkeeping*; it does not
+/// protect the bytes of a page. That is what the pin count is for: a pinned
+/// frame is never chosen as a victim, so a reader can keep using the span it
+/// was given after the lock is released. Concurrent readers of the same page
+/// are safe because a SELECT never writes to it.
+///
+/// When every frame is pinned the default is to throw at once (what the
+/// single-threaded engine always did). A server that expects more simultaneous
+/// pins than frames calls SetFetchTimeout(): FetchPage/NewPage then wait on a
+/// condition variable until a frame is unpinned, and only throw if the deadline
+/// passes. A bounded wait, not an unbounded one, is what rules out a deadlock.
 class BufferPoolManager {
 public:
     BufferPoolManager(DiskManager& disk_manager, std::size_t frame_count);
@@ -80,8 +99,15 @@ public:
     /// the page is still pinned.
     bool DeletePage(PageId page_id);
 
+    /// How long FetchPage/NewPage wait for a free frame before throwing. Zero
+    /// (the default) means "throw immediately". Set it before sharing the pool.
+    void SetFetchTimeout(std::chrono::milliseconds timeout);
+
     [[nodiscard]] std::size_t FrameCount() const { return frames_.size(); }
     [[nodiscard]] const BufferPoolStatistics& Statistics() const { return statistics_; }
+
+    /// Copy of the counters taken under the lock; safe while other threads work.
+    [[nodiscard]] BufferPoolStatistics StatisticsSnapshot() const;
     [[nodiscard]] DiskManager& Disk() { return disk_manager_; }
 
     /// Pin count of a page, or 0 when it is not resident. Used by tests to prove
@@ -98,10 +124,18 @@ public:
 private:
     /// Finds a frame to use, taking a free one first and evicting the least
     /// recently used page otherwise. Writes the victim back when it is dirty.
-    [[nodiscard]] FrameId AcquireFrame();
+    /// Returns std::nullopt when every frame is pinned. Caller holds mutex_.
+    [[nodiscard]] std::optional<FrameId> TryAcquireFrame();
+
+    /// Waits (up to the fetch timeout) until a frame can be acquired; throws
+    /// StorageError when none appears. Caller holds `lock` on mutex_.
+    [[nodiscard]] FrameId AcquireFrameBlocking(std::unique_lock<std::mutex>& lock);
 
     void WriteBack(Frame& frame);
 
+    mutable std::mutex mutex_;
+    std::condition_variable frame_available_;
+    std::chrono::milliseconds fetch_timeout_{0};
     DiskManager& disk_manager_;
     std::vector<Frame> frames_;
     std::unordered_map<PageId, FrameId> page_table_;

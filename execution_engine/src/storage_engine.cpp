@@ -1,0 +1,198 @@
+#include "minidb/exec/storage_engine.hpp"
+
+#include <algorithm>
+#include <cctype>
+
+namespace minidb::exec {
+namespace {
+
+[[nodiscard]] bool EqualsIgnoreCase(std::string_view a, std::string_view b) {
+    return a.size() == b.size() &&
+           std::equal(a.begin(), a.end(), b.begin(), [](unsigned char x, unsigned char y) {
+               return std::tolower(x) == std::tolower(y);
+           });
+}
+
+[[nodiscard]] ColumnType PhysicalType(semantic::DataType type) {
+    switch (type) {
+        case semantic::DataType::kInt:
+            return ColumnType::kInteger;
+        case semantic::DataType::kFloat:
+            return ColumnType::kFloat;
+        case semantic::DataType::kVarchar:
+            return ColumnType::kVarchar;
+        case semantic::DataType::kBoolean:
+            return ColumnType::kBoolean;
+        default:
+            break;
+    }
+    throw ExecError("Tipo de dato del catálogo sin representación en disco");
+}
+
+[[nodiscard]] const char* PhysicalName(ColumnType type) {
+    switch (type) {
+        case ColumnType::kInteger:
+            return "INT";
+        case ColumnType::kFloat:
+            return "FLOAT";
+        case ColumnType::kVarchar:
+            return "VARCHAR";
+        case ColumnType::kBoolean:
+            return "BOOLEAN";
+        case ColumnType::kVector:
+            return "VECTOR";
+    }
+    return "?";
+}
+
+}  // namespace
+
+std::string ToLower(std::string_view text) {
+    std::string out(text);
+    std::ranges::transform(out, out.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+Schema MakePhysicalSchema(const semantic::TableInfo& table) {
+    std::vector<Column> columns;
+    columns.reserve(table.columns.size());
+    for (const semantic::ColumnInfo& declared : table.columns) {
+        Column column;
+        column.name = declared.name;
+        column.type = PhysicalType(declared.type.type);
+        column.max_length = column.type == ColumnType::kVarchar
+                                ? static_cast<std::uint16_t>(declared.type.length)
+                                : std::uint16_t{0};
+        column.is_primary_key = declared.primary_key;
+        columns.push_back(std::move(column));
+    }
+    return Schema(std::move(columns));
+}
+
+// ---------------------------------------------------------------------------
+// TableStore
+// ---------------------------------------------------------------------------
+
+TableStore::TableStore(const semantic::TableInfo& info, const std::filesystem::path& path,
+                       const StorageOptions& options)
+    : info_(info), path_(path) {
+    // DiskManager creates a missing file. A server that silently invented an empty
+    // database because of a typo in the path would be far worse than one that
+    // refuses to start.
+    if (!std::filesystem::exists(path_)) {
+        throw StorageError("No existe el archivo de datos de la tabla '" + info_.name + "': " +
+                           path_.string() + " (ejecute db_populate para generarlo)");
+    }
+
+    disk_ = std::make_unique<DiskManager>(path_);
+    pool_ = std::make_unique<BufferPoolManager>(*disk_, options.pool_frames);
+    pool_->SetFetchTimeout(options.fetch_timeout);
+    catalog_ = std::make_unique<Catalog>(*pool_, /*create=*/false);
+    ValidateAgainstCatalog();
+
+    heap_ = std::make_unique<TableHeap>(*pool_, *catalog_);
+    if (catalog_->IndexHeaderPageId() != kInvalidPageId) {
+        index_ = std::make_unique<BPlusTree>(*pool_, catalog_->IndexHeaderPageId());
+    }
+}
+
+void TableStore::ValidateAgainstCatalog() const {
+    const auto fail = [this](const std::string& why) {
+        throw StorageError("El archivo " + path_.string() + " no corresponde a la tabla '" +
+                           info_.name + "' del catálogo: " + why);
+    };
+
+    if (!catalog_->HasTable()) {
+        fail("no contiene ninguna tabla");
+    }
+    if (!EqualsIgnoreCase(catalog_->TableName(), info_.name)) {
+        fail("contiene la tabla '" + catalog_->TableName() + "'");
+    }
+
+    const Schema& physical = catalog_->GetSchema();
+    if (physical.ColumnCount() != info_.columns.size()) {
+        fail("tiene " + std::to_string(physical.ColumnCount()) + " columnas y el catálogo declara " +
+             std::to_string(info_.columns.size()));
+    }
+    for (std::size_t i = 0; i < info_.columns.size(); ++i) {
+        const semantic::ColumnInfo& declared = info_.columns[i];
+        const Column& stored = physical.GetColumn(i);
+        if (!EqualsIgnoreCase(stored.name, declared.name)) {
+            fail("la columna " + std::to_string(i + 1) + " es '" + stored.name +
+                 "' y el catálogo declara '" + declared.name + "'");
+        }
+        if (stored.type != PhysicalType(declared.type.type)) {
+            fail("la columna '" + declared.name + "' es " + PhysicalName(stored.type) +
+                 " en disco y " + std::string(semantic::ToString(declared.type.type)) +
+                 " en el catálogo");
+        }
+    }
+}
+
+Tuple TableStore::ToTuple(const Record& record) const {
+    const Schema& schema = catalog_->GetSchema();
+    Tuple tuple;
+    tuple.values.reserve(schema.ColumnCount());
+    for (std::size_t i = 0; i < schema.ColumnCount(); ++i) {
+        tuple.values.push_back(ToDatum(record.GetValue(i), schema.GetColumn(i).type));
+    }
+    return tuple;
+}
+
+// ---------------------------------------------------------------------------
+// StorageEngine
+// ---------------------------------------------------------------------------
+
+StorageEngine::StorageEngine(const semantic::CatalogManager& catalog, StorageOptions options)
+    : options_(std::move(options)) {
+    for (const semantic::TableInfo* table : catalog.Tables()) {
+        std::filesystem::path path(table->storage);
+        if (path.is_relative()) {
+            path = options_.root / path;
+        }
+        tables_.emplace(ToLower(table->name), std::make_unique<TableStore>(*table, path, options_));
+    }
+}
+
+TableStore& StorageEngine::Table(const std::string& name) const {
+    const auto found = tables_.find(ToLower(name));
+    if (found == tables_.end()) {
+        throw ExecError("La tabla '" + name + "' no está disponible en el motor de almacenamiento");
+    }
+    return *found->second;
+}
+
+std::vector<const TableStore*> StorageEngine::Tables() const {
+    std::vector<const TableStore*> out;
+    out.reserve(tables_.size());
+    for (const auto& [key, store] : tables_) {
+        out.push_back(store.get());
+    }
+    std::ranges::sort(out, {}, [](const TableStore* s) { return s->Name(); });
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// TableScanner
+// ---------------------------------------------------------------------------
+
+TableScanner::TableScanner(const TableStore& store)
+    : store_(store), lock_(store.LockShared()), next_page_(store.Heap().FirstPageId()) {}
+
+bool TableScanner::NextBatch(std::vector<Tuple>& batch) {
+    batch.clear();
+    // A page can be empty (all its records deleted) while later pages are not, so
+    // keep going until a page yields tuples or the chain ends.
+    while (next_page_ != kInvalidPageId) {
+        next_page_ = store_.Heap().ForEachRecordInPage(
+            next_page_, [&](RecordId, Record record) { batch.push_back(store_.ToTuple(record)); });
+        ++pages_read_;
+        if (!batch.empty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace minidb::exec

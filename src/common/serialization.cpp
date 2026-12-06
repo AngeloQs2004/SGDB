@@ -69,6 +69,12 @@ void WriteF32(std::span<std::byte> buffer, std::size_t offset, float value) {
     WriteLittleEndian(buffer, offset, std::bit_cast<std::uint32_t>(value), sizeof(value));
 }
 
+void WriteF64(std::span<std::byte> buffer, std::size_t offset, double value) {
+    static_assert(sizeof(double) == sizeof(std::uint64_t),
+                  "el formato del archivo asume IEEE 754 binary64");
+    WriteLittleEndian(buffer, offset, std::bit_cast<std::uint64_t>(value), sizeof(value));
+}
+
 std::uint8_t ReadU8(std::span<const std::byte> buffer, std::size_t offset) {
     return static_cast<std::uint8_t>(ReadLittleEndian(buffer, offset, sizeof(std::uint8_t)));
 }
@@ -88,6 +94,11 @@ std::uint64_t ReadU64(std::span<const std::byte> buffer, std::size_t offset) {
 float ReadF32(std::span<const std::byte> buffer, std::size_t offset) {
     return std::bit_cast<float>(
         static_cast<std::uint32_t>(ReadLittleEndian(buffer, offset, sizeof(float))));
+}
+
+double ReadF64(std::span<const std::byte> buffer, std::size_t offset) {
+    return std::bit_cast<double>(
+        static_cast<std::uint64_t>(ReadLittleEndian(buffer, offset, sizeof(double))));
 }
 
 std::int32_t ReadI32(std::span<const std::byte> buffer, std::size_t offset) {

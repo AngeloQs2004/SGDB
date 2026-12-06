@@ -913,3 +913,60 @@ RESULTADO: RECHAZADA (error semantico)
 ```
 
 Informe: [`semantic_analyzer/Informe_Lab6_Analizador_Semantico.pdf`](semantic_analyzer/Informe_Lab6_Analizador_Semantico.pdf) (fuente LaTeX en `semantic_analyzer/docs/informe/`; las capturas se regeneran con `python3 semantic_analyzer/docs/gen_terminales.py build`).
+
+## Trabajo Final — Motor de ejecución y servidor concurrente
+
+Integra el compilador de consultas (lexer, parser LL(1), analizador semántico) con
+los archivos de datos de la Fase 1 y los expone por TCP a varios clientes a la vez.
+Informe completo (arquitectura, sincronización, protocolo y capturas):
+[`docs/informe_final/informe_final.pdf`](docs/informe_final/informe_final.pdf).
+
+```
+cliente i (TCP) ─▶ hilo i ─▶ Lexer ─▶ Parser LL(1) ─▶ Semántico ─▶ QueryExecutor ─▶ respuesta i
+                                                                        │
+                                              StorageEngine (shared_mutex por tabla,
+                                              Buffer Pool con mutex, B+ Tree opcional)
+```
+
+| Directorio | Contenido |
+|---|---|
+| `execution_engine/` | `StorageEngine`/`TableStore`/`TableScanner` (lectura thread-safe de los `.tbl` de la Fase 1), `ExpressionEvaluator` (WHERE, postorden, sin estado), `QueryExecutor`, `db_populate` |
+| `network/` | protocolo con prefijo de longitud, `TcpServer` (un hilo por cliente), `TcpClient`, `db_server`, `db_client` |
+| `data/` | `estudiantes.tbl` (2 000), `cursos.tbl` (1 000), `matriculas.tbl` (5 000) |
+| `scripts/` | `run_concurrency_demo.sh`: clientes reales en paralelo, errores y cierre forzado |
+
+### Compilar y ejecutar
+
+```bash
+cmake -S . -B build && cmake --build build -j
+./build/db_populate --force          # opcional: regenera data/*.tbl (ya están en el repo)
+./build/db_server -p 5432            # terminal 1 (Ctrl+C para detener)
+./build/db_client -p 5432            # terminales 2..n
+```
+
+En el cliente las sentencias terminan en `;` (pueden ocupar varias líneas);
+`.tables` lista las tablas y `\q` sale. También: `db_client -e "SELECT ...;"`,
+`db_client -f consultas.sql`, `--max-rows N` para limitar las filas dibujadas.
+
+```sql
+SELECT id, nombre, nota FROM estudiantes WHERE edad = 20 AND activo = TRUE AND nota >= 19.5;
+SELECT * FROM estudiantes WHERE id = 1500;      -- usa el B+ Tree
+SELECT codigo FROM cursos WHERE creditos = 6 OR obligatorio = TRUE;
+```
+
+### Pruebas
+
+```bash
+ctest --test-dir build --output-on-failure      # Fase 1, lexer, parser, semántico, motor y red
+scripts/run_concurrency_demo.sh build           # 6 clientes simultáneos, errores y clientes muertos
+```
+
+Opcionalmente con `-DMINIDB_ENABLE_SANITIZERS=ON` (ASan/UBSan); las pruebas de
+concurrencia también se verificaron con ThreadSanitizer (`-fsanitize=thread`).
+
+### Cambios a la Fase 1 que exige el trabajo final
+
+- Columnas `FLOAT` (binary64) y `BOOLEAN` almacenables (el catálogo semántico las declara).
+- Clave primaria `VARCHAR` admitida (`cursos.codigo`); solo las INT se indexan.
+- `BufferPoolManager` thread-safe: un mutex interno y espera acotada opcional
+  (`SetFetchTimeout`) cuando todos los frames están fijados.

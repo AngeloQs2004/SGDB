@@ -1,0 +1,9 @@
++----+--------------------------+------+------+
+| id | nombre                   | edad | nota |
++----+--------------------------+------+------+
+|  1 | Jose Quispe Castillo     |   29 | 11.5 |
+|  2 | Alejandra Paredes Mamani |   31 | 19.6 |
+|  3 | Paola Condori Mendoza    |   34 | 11.3 |
+|  4 | Alejandra Chavez Flores  |   25 | 17.0 |
++----+--------------------------+------+------+
+(4 filas)  ejecución: 0.991 ms | respuesta total: 1.135 ms | acceso: SeqScan

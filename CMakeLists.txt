@@ -9,6 +9,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+find_package(Threads REQUIRED)
+
 option(MINIDB_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(MINIDB_BUILD_TESTS "Build the unit and integration tests" ON)
 
@@ -98,6 +100,43 @@ target_link_libraries(minidb_semantic PUBLIC minidb_parser minidb_warnings minid
 add_executable(sql_semantic semantic_analyzer/src/sql_semantic_main.cpp)
 target_link_libraries(sql_semantic PRIVATE minidb_semantic)
 
+# Motor de ejecucion (Trabajo Final). Vive en execution_engine/: adaptador de
+# almacenamiento thread-safe sobre los archivos de la Fase 1, evaluador de
+# expresiones del AST y ejecutor de consultas.
+add_library(minidb_exec
+    execution_engine/src/tuple.cpp
+    execution_engine/src/storage_engine.cpp
+    execution_engine/src/expression_evaluator.cpp
+    execution_engine/src/query_executor.cpp)
+
+target_include_directories(minidb_exec PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/execution_engine/include)
+target_link_libraries(minidb_exec PUBLIC minidb_core minidb_semantic Threads::Threads)
+
+# Genera los archivos de datos (un archivo de la Fase 1 por tabla) con datos
+# sinteticos deterministas: db_populate [-c catalogo.csv] [-r raiz] [--rows N]
+add_executable(db_populate execution_engine/tools/populate_db.cpp)
+target_link_libraries(db_populate PRIVATE minidb_exec)
+
+# Capa de red (Trabajo Final): protocolo con prefijo de longitud sobre TCP, cliente
+# y servidor concurrente (un hilo por cliente). Vive en network/.
+add_library(minidb_net_common
+    network/src/socket_util.cpp
+    network/src/protocol.cpp
+    network/src/tcp_client.cpp)
+target_include_directories(minidb_net_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/network/include)
+target_link_libraries(minidb_net_common PUBLIC minidb_warnings minidb_sanitizers Threads::Threads)
+
+add_library(minidb_net_server network/src/tcp_server.cpp)
+target_link_libraries(minidb_net_server PUBLIC minidb_net_common minidb_exec)
+
+# Servidor: db_server [-c catalogo.csv] [-d raiz_datos] [-p puerto] ...
+add_executable(db_server network/src/db_server_main.cpp)
+target_link_libraries(db_server PRIVATE minidb_net_server)
+
+# Cliente interactivo (REPL): db_client [-h host] [-p puerto] [-e "SELECT ...;"]
+add_executable(db_client network/src/db_client_main.cpp)
+target_link_libraries(db_client PRIVATE minidb_net_common)
+
 # TODO: habilitar cuando se suban los fuentes que faltan (src/database, parser,
 # execution, vector, index/hash_index y src/btree_demo.cpp); hoy solo existe
 # src/main.cpp, que depende de minidb/database/database.hpp.
@@ -136,6 +175,16 @@ if(MINIDB_BUILD_TESTS)
     target_compile_definitions(semantic_test PRIVATE
         MINIDB_CATALOG_CSV="${CMAKE_CURRENT_SOURCE_DIR}/semantic_analyzer/catalog/esquema.csv")
     gtest_discover_tests(semantic_test DISCOVERY_MODE PRE_TEST)
+
+    add_executable(execution_test execution_engine/tests/execution_test.cpp)
+    target_include_directories(execution_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/execution_engine/tests)
+    target_link_libraries(execution_test PRIVATE minidb_exec GTest::gtest_main)
+    gtest_discover_tests(execution_test DISCOVERY_MODE PRE_TEST)
+
+    add_executable(network_test network/tests/network_test.cpp)
+    target_include_directories(network_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/execution_engine/tests)
+    target_link_libraries(network_test PRIVATE minidb_net_server GTest::gtest_main)
+    gtest_discover_tests(network_test DISCOVERY_MODE PRE_TEST)
 
     foreach(test_source IN LISTS MINIDB_TEST_SOURCES)
         get_filename_component(test_name ${test_source} NAME_WE)

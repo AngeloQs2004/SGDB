@@ -34,6 +34,12 @@ std::string ValueToString(const Value& value) {
     if (std::holds_alternative<float>(value)) {
         return std::format("{:.6g}", std::get<float>(value));
     }
+    if (std::holds_alternative<double>(value)) {
+        return std::format("{}", std::get<double>(value));
+    }
+    if (std::holds_alternative<bool>(value)) {
+        return std::get<bool>(value) ? "TRUE" : "FALSE";
+    }
     return std::get<std::string>(value);
 }
 
@@ -57,6 +63,13 @@ bool CompareValues(const Value& left, CompareOperator op, const Value& right) {
     std::strong_ordering ordering = std::strong_ordering::equal;
     if (std::holds_alternative<std::int32_t>(left)) {
         ordering = std::get<std::int32_t>(left) <=> std::get<std::int32_t>(right);
+    } else if (std::holds_alternative<bool>(left)) {
+        ordering = static_cast<int>(std::get<bool>(left)) <=> static_cast<int>(std::get<bool>(right));
+    } else if (std::holds_alternative<double>(left)) {
+        const double a = std::get<double>(left);
+        const double b = std::get<double>(right);
+        ordering = a < b ? std::strong_ordering::less
+                         : (a > b ? std::strong_ordering::greater : std::strong_ordering::equal);
     } else if (std::holds_alternative<float>(left)) {
         // Distances are never NaN here: they come from finite inputs, and the
         // metrics reject a query whose dimension does not match. A partial
