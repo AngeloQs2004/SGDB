@@ -1,0 +1,275 @@
+% beamerthemesgdb.sty: tema "fichero de biblioteca" para la exposición del SGDB.
+% Cada lámina es una ficha catalográfica: signatura arriba a la izquierda, filete rojo bajo
+% el título, portaetiquetas de latón con el entregable y su puntaje de rúbrica, y pestañas de
+% guía que indican la etapa del pipeline. Cada entregable abre con una guía de cartulina.
+% Compilar con LuaLaTeX (fontspec).
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{beamerthemesgdb}[2026/12/11 Tema fichero de biblioteca]
+
+\RequirePackage{fontspec}
+\RequirePackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,shapes.misc,calc,fit,backgrounds,shadows,decorations.pathreplacing}
+\RequirePackage{xcolor}
+\RequirePackage{listings}
+\RequirePackage{booktabs}
+\RequirePackage{colortbl}
+\RequirePackage{tabularx}
+\RequirePackage{etoolbox}
+\RequirePackage{xparse}
+\RequirePackage{amssymb}
+\RequirePackage{newunicodechar}
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+% marca de espacio/tabulador dibujada (las fuentes no traen U+2423)
+\newcommand{\vsp}{\tikz[baseline=-0.2ex]\draw[tintasuave,line width=.55pt] (0,0.09) -- (0,0) -- (0.2,0) -- (0.2,0.09);}
+
+% ---------------------------------------------------------------- tipografía
+\setsansfont{GilliusADF-Regular.otf}[
+  BoldFont=GilliusADF-Bold.otf,
+  ItalicFont=GilliusADF-Italic.otf,
+  BoldItalicFont=GilliusADF-BoldItalic.otf,
+  Numbers=Lining]
+\newfontfamily\condfont{GilliusADFCond-Regular.otf}[BoldFont=GilliusADFCond-Bold.otf]
+\newfontfamily\typefont{texgyrecursor-bold.otf}          % máquina de escribir: solo signaturas
+\setmonofont{SourceCodePro-Medium.otf}[
+  BoldFont=SourceCodePro-Bold.otf,
+  ItalicFont=SourceCodePro-MediumIt.otf,
+  Scale=0.88]
+\usefonttheme{professionalfonts}
+\renewcommand{\familydefault}{\sfdefault}
+
+% ---------------------------------------------------------------- paleta
+\definecolor{ficha}{HTML}{FDFDFB}      % cartulina blanca de la ficha
+\definecolor{tinta}{HTML}{1C2230}      % cinta azul-negra
+\definecolor{tintasuave}{HTML}{4A5468} % segunda tinta (7:1 sobre ficha)
+\definecolor{filete}{HTML}{B8322A}     % filete rojo de la ficha
+\definecolor{renglon}{HTML}{C3D3E8}    % renglones azul pálido
+\definecolor{renglonosc}{HTML}{6F8DB8}
+\definecolor{laton}{HTML}{A27F3C}      % portaetiquetas
+\definecolor{latonosc}{HTML}{6B5226}
+\definecolor{guia7}{HTML}{2F5E6E}      % azul petróleo (bloque 7)
+\definecolor{guia8}{HTML}{3A3F4A}      % grafito (apéndice)
+\definecolor{sello}{HTML}{5B3F99}      % tinta violeta del sello
+\definecolor{fondocajon}{HTML}{E7E3DB} % fichas apiladas detrás de una guía
+\definecolor{roble}{HTML}{4A3324}      % mueble del fichero (portada)
+\definecolor{robleclaro}{HTML}{5C4130}
+\definecolor{papelcodigo}{HTML}{F2F4F7}
+% cartulinas prensadas de las guías, una por entregable (texto blanco >= 4.5:1)
+\definecolor{guia0}{HTML}{474C55}   % apertura y apéndice
+\definecolor{guia1}{HTML}{7D2B27}   % buey
+\definecolor{guia2}{HTML}{2E4A6E}   % pizarra
+\definecolor{guia3}{HTML}{2C5545}   % bosque
+\definecolor{guia4}{HTML}{85560F}   % ocre
+\definecolor{guia5}{HTML}{5A3558}   % ciruela
+\definecolor{guia6}{HTML}{A3361E}   % bermellón
+
+\setbeamercolor{normal text}{fg=tinta,bg=ficha}
+\setbeamercolor{background canvas}{bg=ficha}
+\setbeamercolor{structure}{fg=tinta}
+\setbeamercolor{alerted text}{fg=filete}
+\setbeamercolor{itemize item}{fg=filete}
+\setbeamercolor{itemize subitem}{fg=tintasuave}
+\setbeamercolor{enumerate item}{fg=tinta}
+\setbeamerfont{itemize/enumerate body}{size=\fontsize{10.2}{12.2}\selectfont}
+\setbeamerfont{itemize/enumerate subbody}{size=\small}
+\setbeamertemplate{itemize item}{\raisebox{0.18em}{\tikz\fill[filete] (0,0) rectangle (0.42em,0.42em);}}
+\setbeamertemplate{itemize subitem}{\raisebox{0.22em}{\tikz\draw[tintasuave,line width=.6pt] (0,0) -- (0.5em,0);}}
+\setbeamertemplate{enumerate item}{\condfont\bfseries\insertenumlabel.}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[default]
+\setbeamersize{text margin left=0.75cm, text margin right=0.75cm}
+\setlength{\parskip}{0pt}
+
+% ---------------------------------------------------------------- estado por lámina
+% \entregable{n}: 0 = apertura/apéndice, 1..6 = entregables del §5.
+% \etapas{a,b}: etapas del pipeline activas (red, lexer, parser, semantico, ejecutor, disco).
+\newcommand{\sgdb@ent}{0}
+\newcommand{\sgdb@etapas}{}
+\newcommand{\entregable}[1]{\gdef\sgdb@ent{#1}}
+% \bloque{n}: 0 = portada/apéndice, 1..8 = bloques del guion de exposición.
+\newcommand{\sgdb@bloq}{0}
+\newcommand{\bloque}[1]{\gdef\sgdb@bloq{#1}}
+% \anclabloque{n}: dentro de la primera lámina de un bloque, para \ref{bloquen}.
+\newcommand{\anclabloque}[1]{\protected@edef\@currentlabel{\the\c@framenumber}\label{bloque#1}}
+\newcommand{\bloqnombre}[1]{\ifcase#1 Trabajo Final\or Apertura y arquitectura\or Compilación desde cero\or Compilador: lexer y parser LL(1)\or Semántico, AST y motor\or Disco, B+ Tree y sincronización\or Servidor concurrente\or Pruebas y validación\or Cierre\fi}
+\newcommand{\bloqnombreguia}[1]{\ifcase#1 Apéndice\or Apertura y\\arquitectura\or Compilación\\desde cero\or Compilador:\\lexer y parser LL(1)\or Semántico, AST\\y motor de ejecución\or Disco, B+ Tree\\y sincronización\or Servidor concurrente:\\clientes y errores\or Pruebas automáticas\\y validación\or Cierre\fi}
+\newcommand{\bloqresp}[1]{\ifcase#1 Equipo\or Quispe\or Quispe\or Quispe\or Gama\or Condori\or Gama\or Condori\or Quispe\fi}
+\newcommand{\bloqmin}[1]{\ifcase#1 \or 2\or 2\or 2,5\or 3,5\or 3,5\or 3,5\or 1,5\or 1\fi}
+\newcommand{\bloqrub}[1]{\ifcase#1 0\or 6\or 6\or 2\or 2\or 1\or 3\or 3\or 5\fi}
+\newcommand{\bloqcolor}[1]{\ifcase#1 guia8\or guia5\or guia0\or guia2\or guia1\or guia4\or guia3\or guia7\or guia6\fi}
+\newcommand{\etapas}[1]{\gdef\sgdb@etapas{#1}}
+
+% Rótulos de cada entregable: nombre, criterio de rúbrica, puntaje.
+\newcommand{\entnombreguia}[1]{\ifcase#1 Trabajo Final\or Integración\\Disco--Catálogo\or Evaluador y\\Ejecutor AST\or Servidor\\Concurrente TCP\or Pruebas de Carga\\y Concurrencia\or Informe Final\\y Repositorio\or Exposición y\\Demo en Vivo\fi}
+\newcommand{\entnombre}[1]{\ifcase#1 Trabajo Final\or Integración Disco--Catálogo\or Evaluador y Ejecutor AST\or Servidor Concurrente TCP\or Pruebas de Carga y Concurrencia\or Informe Final y Repositorio\or Exposición y Demo en Vivo\fi}
+\newcommand{\entrubrica}[1]{\ifcase#1 Rúbrica de 20 puntos\or Integración con Disco y Thread-Safety\or Motor de Ejecución y Evaluador AST\or Servidor Concurrente TCP y Pruebas\or Servidor Concurrente TCP y Pruebas\or Informe Final PDF y Repositorio\or Exposición y Demo en Vivo\fi}
+\newcommand{\entpts}[1]{\ifcase#1 20\or 4\or 4\or 5\or 5\or 3\or 4\fi}
+\newcommand{\entcolor}[1]{guia#1}
+\newcommand{\rubcorta}[1]{\ifcase#1 20 pts\or Disco y thread-safety\or Motor y evaluador AST\or Servidor TCP y pruebas\or Servidor TCP y pruebas\or Informe y repositorio\or Exposición y demo\fi}
+
+% ---------------------------------------------------------------- piezas dibujadas
+% Pestaña de guía (contorno con hombros) centrada en (x,y), ancho w, alto h.
+\tikzset{
+  pestana/.style={rounded corners=1.6pt},
+  resultado/.style={rounded corners=1.5pt,draw=#1,line width=.9pt,fill=#1!8,align=center,inner sep=4pt,
+    font=\bfseries\fontsize{9.5}{11}\selectfont,text=#1},
+  tarjeta/.style={draw=tinta!70,line width=.5pt,fill=ficha,rounded corners=1.2pt,
+    drop shadow={opacity=.12,shadow xshift=.5pt,shadow yshift=-.8pt}},
+}
+\newcommand{\sgdb@tab}[5]{% x0, ancho, rótulo, activa(1/0), y base
+  \ifnum#4=1
+    \fill[tinta,rounded corners=1.6pt] (#1,#5) -- (#1+0.12,#5+0.46) -- (#1+#2-0.12,#5+0.46) -- (#1+#2,#5) -- cycle;
+    \node[text=ficha,font=\condfont\bfseries\fontsize{7.2}{8}\selectfont,anchor=base] at (#1+#2/2,#5+0.15) {#3};
+  \else
+    \draw[tinta!55,line width=.45pt,rounded corners=1.6pt] (#1,#5) -- (#1+0.12,#5+0.46) -- (#1+#2-0.12,#5+0.46) -- (#1+#2,#5);
+    \node[text=tintasuave,font=\condfont\fontsize{7.2}{8}\selectfont,anchor=base] at (#1+#2/2,#5+0.15) {#3};
+  \fi}
+
+\newcommand{\sgdb@isactive}[1]{% devuelve 1 si la etapa #1 está en \sgdb@etapas
+  \def\sgdb@res{0}%
+  \edef\sgdb@list{\sgdb@etapas}%
+  \edef\sgdb@k{#1}%
+  \foreach \e in \sgdb@list {\ifdefequal{\e}{\sgdb@k}{\xdef\sgdb@res{1}}{}}%
+}
+
+% Portaetiquetas de latón con la ficha del entregable (esquina derecha del título).
+\newcommand{\portaetiqueta}[1]{%
+  \begin{tikzpicture}[baseline=(current bounding box.south)]
+    \node[fill=ficha,draw=latonosc!60,line width=.3pt,inner xsep=5pt,inner ysep=1.6pt,
+          minimum width=4.55cm,minimum height=0.56cm,align=left,anchor=center] (slip) at (0,0)
+      {\begin{minipage}{4.3cm}\raggedright
+        {\condfont\bfseries\fontsize{8}{8.6}\selectfont\color{\bloqcolor{#1}}%
+          \ifnum#1=0 APÉNDICE\hfill PREGUNTAS\else BLOQUE #1 · \MakeUppercase{\bloqresp{#1}}\hfill \bloqmin{#1} MIN\fi}\\[-1pt]
+        {\condfont\fontsize{8}{8.6}\selectfont\color{tinta}\ifnum#1=0 Material de respaldo\else Rúbrica: \rubcorta{\bloqrub{#1}} · \entpts{\bloqrub{#1}} pts\fi}
+       \end{minipage}};
+    \begin{scope}[on background layer]
+      \draw[laton,line width=1.9pt,rounded corners=2.2pt]
+        ([xshift=-2.2pt,yshift=-2.2pt]slip.south west) rectangle ([xshift=2.2pt,yshift=2.2pt]slip.north east);
+    \end{scope}
+    \fill[latonosc] ([xshift=-5.6pt]slip.west) circle (1.05pt);
+    \fill[latonosc] ([xshift=5.6pt]slip.east) circle (1.05pt);
+  \end{tikzpicture}}
+
+% ---------------------------------------------------------------- cabecera y título
+\setbeamertemplate{headline}{%
+  \begin{tikzpicture}
+    \useasboundingbox (0,0) rectangle (\paperwidth,0.78);
+    % signatura de la ficha
+    \node[anchor=base west,font=\typefont\fontsize{9}{10}\selectfont,text=tinta] at (0.75,0.26)
+      {SGDB\,·\,B\sgdb@bloq\,·\,\ifnum\insertframenumber<10 0\fi\insertframenumber};
+    % pestañas del pipeline
+    \def\x{5.05}
+    \foreach \key/\lab/\w in {red/Red TCP/1.55, lexer/Lexer/1.45, parser/Parser LL(1)/1.75,
+                              semantico/Semántico/1.65, ejecutor/Ejecutor/1.55, disco/Disco/1.40}{%
+      \sgdb@isactive{\key}%
+      \sgdb@tab{\x}{\w}{\lab}{\sgdb@res}{0.08}%
+      \pgfmathsetmacro{\x}{\x+\w+0.12}\global\let\x\x
+    }
+    \draw[tinta!55,line width=.45pt] (0.75,0.08) -- (\paperwidth-0.75cm,0.08);
+  \end{tikzpicture}}
+
+\setbeamertemplate{frametitle}{%
+  \vspace*{-0.02cm}%
+  \vspace{6pt}%
+  \begin{minipage}[b]{\linewidth}\raggedright
+    {\bfseries\fontsize{15.5}{16.5}\selectfont\color{tinta}\insertframetitle\par}
+  \end{minipage}\par\vspace{5pt}%
+  {\color{filete}\rule{\linewidth}{1.1pt}}\par\vspace{-8pt}}
+
+% ---------------------------------------------------------------- pie: orificio de la varilla
+\setbeamertemplate{footline}{%
+  \begin{tikzpicture}
+    \useasboundingbox (0,0) rectangle (\paperwidth,0.62);
+    \node[anchor=base west,font=\fontsize{7}{8}\selectfont,text=tintasuave] at (0.75,0.22)
+      {SGDB · Trabajo Final de EDA · UNSA 2026};
+    \fill[fondocajon] (\paperwidth/2,0.30) circle (0.115);
+    \draw[tinta!45,line width=.4pt] (\paperwidth/2,0.30) circle (0.115);
+    \node[anchor=base east,font=\typefont\fontsize{7.5}{8}\selectfont,text=tintasuave] at (\paperwidth-0.75cm,0.22)
+      {lám. \insertframenumber/\inserttotalframenumber};
+  \end{tikzpicture}}
+
+% ---------------------------------------------------------------- guías de entregable
+% \guia{n}{qué se explica}{qué debe verse en vivo}{responsable y terminales}
+\newcommand{\guia}[4]{%
+  \bloque{#1}\etapas{}%
+  {\setbeamertemplate{headline}{}\setbeamertemplate{footline}{}\setbeamertemplate{background canvas}{}%
+  \setbeamercolor{background canvas}{bg=fondocajon}%
+  \begin{frame}[plain]
+  \protected@edef\@currentlabel{\the\c@framenumber}\label{bloque#1}%
+  \pretolerance=10000
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[fondocajon] (current page.south west) rectangle (current page.north east);
+    \fill[ficha] ([xshift=0.35cm]current page.south west) rectangle ([xshift=-0.35cm,yshift=8.62cm]current page.south east);
+    \draw[tinta!25,line width=.3pt] ([xshift=0.35cm,yshift=8.62cm]current page.south west) -- ([xshift=-0.35cm,yshift=8.62cm]current page.south east);
+    \pgfmathsetmacro{\tx}{\ifnum#1=0 13.0\else 0.55+(#1-1)*1.78\fi}
+    \fill[\bloqcolor{#1},rounded corners=2pt]
+      ([xshift=0.15cm]current page.south west) -- ([xshift=0.15cm,yshift=8.25cm]current page.south west)
+      -- ([xshift=\tx cm,yshift=8.25cm]current page.south west)
+      -- ([xshift=\tx cm+0.18cm,yshift=8.85cm]current page.south west)
+      -- ([xshift=\tx cm+2.42cm,yshift=8.85cm]current page.south west)
+      -- ([xshift=\tx cm+2.6cm,yshift=8.25cm]current page.south west)
+      -- ([xshift=-0.15cm,yshift=8.25cm]current page.south east) -- ([xshift=-0.15cm]current page.south east) -- cycle;
+    \node[font=\condfont\bfseries\fontsize{9}{10}\selectfont,text=ficha] at ([xshift=\tx cm+1.3cm,yshift=8.53cm]current page.south west)
+      {\ifnum#1=0 APÉNDICE\else BLOQUE #1 DE 8\fi};
+    \node[anchor=south west,font=\bfseries\fontsize{120}{110}\selectfont,text=ficha,inner sep=0pt]
+      at ([xshift=0.75cm,yshift=3.55cm]current page.south west) {\ifnum#1=0 A\else #1\fi};
+    \node[anchor=south west,text width=10.4cm,align=left,font=\bfseries\fontsize{24}{26}\selectfont,text=ficha]
+      at ([xshift=4.1cm,yshift=5.35cm]current page.south west) {\bloqnombreguia{#1}};
+    \node[anchor=north west,text width=10.4cm,align=left,font=\fontsize{11}{13.4}\selectfont,text=ficha!88!\bloqcolor{#1}]
+      at ([xshift=4.1cm,yshift=5.15cm]current page.south west)
+      {\ifnum#1=0 Material de respaldo para las preguntas del docente\else Expone \textbf{\bloqresp{#1}}~\mbox{· \bloqmin{#1} min}\\Rúbrica: \textbf{\entrubrica{\bloqrub{#1}}}~\mbox{· \entpts{\bloqrub{#1}} pts}\fi};
+    \fill[ficha] ([xshift=0.15cm,yshift=0.35cm]current page.south west) rectangle ([xshift=-0.15cm,yshift=3.25cm]current page.south east);
+    \draw[\bloqcolor{#1},line width=1.2pt] ([xshift=0.15cm,yshift=3.25cm]current page.south west) -- ([xshift=-0.15cm,yshift=3.25cm]current page.south east);
+    \node[anchor=north west,text width=5.2cm,align=left,inner sep=0pt] at ([xshift=0.75cm,yshift=3.0cm]current page.south west)
+      {{\condfont\bfseries\fontsize{8}{9}\selectfont\color{\bloqcolor{#1}}QUÉ SE EXPLICA}\\[3pt]{\fontsize{9.4}{11.2}\selectfont #2}};
+    \node[anchor=north west,text width=5.6cm,align=left,inner sep=0pt] at ([xshift=6.3cm,yshift=3.0cm]current page.south west)
+      {{\condfont\bfseries\fontsize{8}{9}\selectfont\color{\bloqcolor{#1}}QUÉ DEBE VERSE EN VIVO}\\[3pt]{\fontsize{9.4}{11.2}\selectfont #3}};
+    \node[anchor=north west,text width=3.1cm,align=left,inner sep=0pt] at ([xshift=12.3cm,yshift=3.0cm]current page.south west)
+      {{\condfont\bfseries\fontsize{8}{9}\selectfont\color{\bloqcolor{#1}}DÓNDE}\\[3pt]{\fontsize{9.4}{11.2}\selectfont #4}};
+    \node[anchor=base east,font=\typefont\fontsize{8}{9}\selectfont,text=tintasuave] at ([xshift=-0.75cm,yshift=0.55cm]current page.south east)
+      {SGDB · \ifnum#1=0 apéndice\else B#1 · guía\fi};
+  \end{tikzpicture}
+  \end{frame}}}
+
+% ---------------------------------------------------------------- sello de verificación
+\newcommand{\sello}[2][VERIFICADO]{%
+  \begin{tikzpicture}[rotate=-5,transform shape]
+    \node[draw=sello,line width=1.4pt,rounded corners=3pt,inner sep=4pt,text=sello,align=center] (s)
+      {{\condfont\bfseries\fontsize{15}{16}\selectfont #1}\\[-1pt]{\typefont\fontsize{7.5}{8}\selectfont #2}};
+    \draw[sello,line width=.5pt,rounded corners=2pt] ([shift={(2pt,2pt)}]s.south west) rectangle ([shift={(-2pt,-2pt)}]s.north east);
+  \end{tikzpicture}}
+
+% ---------------------------------------------------------------- piezas de contenido
+% Rótulo pequeño de etiqueta (no encabezado): mayúsculas condensadas.
+\newcommand{\rotulo}[1]{{\condfont\bfseries\fontsize{8}{9}\selectfont\color{tintasuave}\MakeUppercase{#1}}}
+
+% Caja de salida real con pestaña: \salida{rótulo}{contenido verbatim vía lstinputlisting}
+\lstdefinestyle{consola}{basicstyle=\ttfamily\fontsize{7}{8.2}\selectfont\color{tinta},
+  columns=fixed,keepspaces=true,showstringspaces=false,breaklines=false,frame=none,
+  aboveskip=0pt,belowskip=0pt,xleftmargin=0pt}
+\lstdefinestyle{cpp}{language=C++,basicstyle=\ttfamily\fontsize{7.2}{8.6}\selectfont\color{tintasuave},
+  keywordstyle=\color{guia2!75!tintasuave},commentstyle=\color{tintasuave}\itshape,
+  moredelim=**[is][\color{tinta}\bfseries]{@@}{@@},
+  stringstyle=\color{guia1},columns=fullflexible,keepspaces=true,showstringspaces=false,
+  morekeywords={nullptr,override,final,constexpr,noexcept},
+  breaklines=false,frame=none,aboveskip=0pt,belowskip=0pt,escapechar=§}
+
+\newenvironment{hoja}[1]{%
+  \begin{tikzpicture}[baseline=(b.north)]
+  \node[anchor=north west,fill=papelcodigo,draw=renglonosc!60,line width=.4pt,rounded corners=1.5pt,
+        inner xsep=7pt,inner ysep=6pt] (b) at (0,0) \bgroup\begin{minipage}{#1}}{%
+  \end{minipage}\egroup;
+  \end{tikzpicture}}
+
+\newcommand{\pestanita}[1]{% pestaña de guía pequeña sobre una hoja
+  \tikz[baseline=(t.base)]\node[trapezium,trapezium angle=72,fill=tinta,text=ficha,rounded corners=1pt,
+    font=\condfont\bfseries\fontsize{7}{8}\selectfont,inner xsep=3pt,inner ysep=2.4pt] (t) {#1};}
+
+% Tablas con renglones de ficha.
+\newcommand{\renglones}{\arrayrulecolor{renglon}}
+\renewcommand{\arraystretch}{1.18}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Casilla de verificación dibujada.
+\newcommand{\casilla}{\tikz[baseline=-0.1em]\draw[tinta,line width=.6pt,rounded corners=.6pt] (0,-0.08) rectangle (0.24,0.16);}
+
+\endinput

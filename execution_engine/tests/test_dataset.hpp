@@ -69,8 +69,12 @@ struct Dataset {
     semantic::CatalogManager catalog = semantic::CatalogManager::Default();
     std::unique_ptr<StorageEngine> engine;
 
-    Dataset() {
-        root = std::filesystem::temp_directory_path() / ("minidb_exec_test_" + std::to_string(::getpid()));
+    StorageOptions options;
+
+    /// `tag` separa el directorio de cada instancia dentro del mismo proceso.
+    explicit Dataset(const std::string& tag = "") {
+        root = std::filesystem::temp_directory_path() /
+               ("minidb_exec_test_" + tag + std::to_string(::getpid()));
         std::filesystem::remove_all(root);
         BuildTable(catalog, root, "estudiantes", kStudents, [](int id) {
             return std::vector<Value>{static_cast<std::int32_t>(id), Name(id),
@@ -87,9 +91,14 @@ struct Dataset {
                                       std::string(id % 2 ? "2025-1" : "2025-2"), Grade(id),
                                       Grade(id) >= 10.5};
         });
-        StorageOptions options;
         options.root = root;
         options.pool_frames = 16;  // pequeño a propósito: los barridos deben expulsar páginas
+        engine = std::make_unique<StorageEngine>(catalog, options);
+    }
+
+    /// Cierra y vuelve a abrir los archivos, como un reinicio del servidor.
+    void Reopen() {
+        engine.reset();
         engine = std::make_unique<StorageEngine>(catalog, options);
     }
     ~Dataset() {
@@ -99,8 +108,15 @@ struct Dataset {
     }
 };
 
+/// Datos de solo lectura: las pruebas de SELECT cuentan con su tamaño exacto.
 inline Dataset& Data() {
     static Dataset dataset;
+    return dataset;
+}
+
+/// Otra copia de los mismos datos, para las pruebas que hacen INSERT.
+inline Dataset& WritableData() {
+    static Dataset dataset("rw_");
     return dataset;
 }
 

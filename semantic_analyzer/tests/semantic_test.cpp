@@ -522,5 +522,64 @@ TEST(PipelineTest, EveryGrammarProductionBuildsAnAst) {
     }
 }
 
+// ===========================================================================
+// INSERT
+// ===========================================================================
+
+TEST(InsertSemanticTest, ValidInsertBuildsADecoratedInsertNode) {
+    const PipelineResult r =
+        RunSql("INSERT INTO estudiantes VALUES (1, 'Ana', 20, 15.5, TRUE, 'Sistemas');");
+    ASSERT_TRUE(r.Ok()) << (r.semantic.errors.empty() ? "" : r.semantic.errors[0].Format());
+    ASSERT_TRUE(r.IsInsert());
+    EXPECT_EQ(r.ast, nullptr);
+    EXPECT_EQ(r.insert->Table()->Resolved(), Catalog().FindTable("estudiantes"));
+    ASSERT_EQ(r.insert->Values().size(), 6U);
+    EXPECT_EQ(r.insert->Values()[4]->Type(), DataType::kBoolean);
+    EXPECT_NE(PrintAst(*r.Root(), false).find("InsertStmt"), std::string::npos);
+}
+
+TEST(InsertSemanticTest, IntegerIntoFloatColumnIsWrappedInACast) {
+    const PipelineResult r =
+        RunSql("INSERT INTO estudiantes VALUES (1, 'Ana', 20, 15, TRUE, 'Sistemas');");
+    ASSERT_TRUE(r.Ok());
+    const auto* cast = dynamic_cast<const CastNode*>(r.insert->Values()[3].get());
+    ASSERT_NE(cast, nullptr);
+    EXPECT_EQ(cast->Type(), DataType::kFloat);
+    EXPECT_EQ(cast->Operand().Type(), DataType::kInt);
+}
+
+TEST(InsertSemanticTest, UnknownTable) {
+    ExpectSemanticError("INSERT INTO alumnos VALUES (1);", K::kUnknownTable);
+}
+
+TEST(InsertSemanticTest, WrongNumberOfValues) {
+    const SemanticDiagnostic d =
+        ExpectSemanticError("INSERT INTO estudiantes VALUES (1, 'Ana');", K::kValueCount);
+    EXPECT_NE(d.message.find("6 columnas"), std::string::npos) << d.message;
+}
+
+TEST(InsertSemanticTest, ColumnReferenceIsNotAValue) {
+    ExpectSemanticError("INSERT INTO cursos VALUES ('EDA', nombre, 4, TRUE);",
+                        K::kNonLiteralValue);
+}
+
+TEST(InsertSemanticTest, ValueOfTheWrongType) {
+    ExpectSemanticError("INSERT INTO cursos VALUES ('EDA', 'Datos', 'cuatro', TRUE);",
+                        K::kTypeMismatch);
+    ExpectSemanticError("INSERT INTO cursos VALUES ('EDA', 'Datos', 4.5, TRUE);",
+                        K::kTypeMismatch);  // FLOAT no se degrada a INT
+    ExpectSemanticError("INSERT INTO cursos VALUES ('EDA', 'Datos', 4, 1);", K::kTypeMismatch);
+}
+
+TEST(InsertSemanticTest, TextLongerThanTheVarcharIsRejected) {
+    ExpectSemanticError("INSERT INTO cursos VALUES ('CODIGO_DEMASIADO_LARGO', 'Datos', 4, TRUE);",
+                        K::kInvalidLiteral);
+}
+
+TEST(InsertSemanticTest, IntegerOutOfRange) {
+    ExpectSemanticError("INSERT INTO cursos VALUES ('EDA', 'Datos', 9999999999, TRUE);",
+                        K::kInvalidLiteral);
+}
+
 }  // namespace
 }  // namespace minidb::semantic

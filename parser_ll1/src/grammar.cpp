@@ -17,6 +17,7 @@ std::string_view ToString(NonTerminal nt) {
         case NonTerminal::kComp:     return "<Comp>";
         case NonTerminal::kOperand:  return "<Operand>";
         case NonTerminal::kRelOp:    return "<RelOp>";
+        case NonTerminal::kValRest:  return "<ValRest>";
     }
     return "<?>";
 }
@@ -28,6 +29,9 @@ std::string_view TerminalName(TokenType type) {
         case TokenType::kKeywordWhere:   return "WHERE";
         case TokenType::kKeywordAnd:     return "AND";
         case TokenType::kKeywordOr:      return "OR";
+        case TokenType::kKeywordInsert:  return "INSERT";
+        case TokenType::kKeywordInto:    return "INTO";
+        case TokenType::kKeywordValues:  return "VALUES";
         case TokenType::kIdentifier:     return "id";
         case TokenType::kIntegerLiteral: return "int";
         case TokenType::kDecimalLiteral: return "dec";
@@ -41,6 +45,8 @@ std::string_view TerminalName(TokenType type) {
         case TokenType::kComma:          return ",";
         case TokenType::kSemicolon:      return ";";
         case TokenType::kAsterisk:       return "*";
+        case TokenType::kLeftParen:      return "(";
+        case TokenType::kRightParen:     return ")";
         case TokenType::kEndOfInput:     return "$";
     }
     return "?";
@@ -98,6 +104,14 @@ std::vector<Production> BuildProductions() {
         {22, NT::kRelOp, {T::kGreater}},
         {23, NT::kRelOp, {T::kLessEqual}},
         {24, NT::kRelOp, {T::kGreaterEqual}},
+        // INSERT: <Query> es el simbolo inicial y ahora tiene dos alternativas. Sus
+        // FIRST son disjuntos ({SELECT} y {INSERT}), asi que la gramatica sigue siendo
+        // LL(1) y las reglas 1-24 conservan su numero.
+        {25, NT::kQuery, {T::kKeywordInsert, T::kKeywordInto, T::kIdentifier, T::kKeywordValues,
+                          T::kLeftParen, NT::kOperand, NT::kValRest, T::kRightParen,
+                          T::kSemicolon}},
+        {26, NT::kValRest, {T::kComma, NT::kOperand, NT::kValRest}},
+        {27, NT::kValRest, {}},
     };
 }
 

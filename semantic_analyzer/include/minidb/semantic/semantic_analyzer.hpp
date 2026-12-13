@@ -20,6 +20,8 @@ enum class SemanticErrorKind {
     kNonBooleanOperand,   // SEM-06 operando de AND/OR que no es BOOLEAN
     kInvalidLiteral,      // SEM-07 literal fuera del rango del tipo
     kNonBooleanWhere,     // SEM-08 la condicion del WHERE no es BOOLEAN
+    kValueCount,          // SEM-09 INSERT con mas o menos valores que columnas
+    kNonLiteralValue,     // SEM-10 INSERT con un valor que no es un literal
 };
 
 [[nodiscard]] std::string_view Code(SemanticErrorKind kind);
@@ -68,8 +70,14 @@ public:
 
     [[nodiscard]] SemanticResult Analyze(SelectStmtNode& stmt);
 
+    // INSERT: la tabla existe, hay un literal por columna y cada uno es del tipo
+    // de su columna (INT se promueve a FLOAT; un texto no supera VARCHAR(n)).
+    // La clave primaria duplicada depende de los datos y la detecta el ejecutor.
+    [[nodiscard]] SemanticResult Analyze(InsertStmtNode& stmt);
+
 private:
     void Visit(SelectStmtNode& node) override;
+    void Visit(InsertStmtNode& node) override;
     void Visit(TableRefNode& node) override;
     void Visit(StarNode& node) override;
     void Visit(ColumnNode& node) override;
@@ -81,6 +89,7 @@ private:
     void CheckDuplicates(const SelectStmtNode& stmt);
     void CheckComparison(BinaryExprNode& node);
     void CheckLogical(BinaryExprNode& node);
+    void CheckInsertValue(std::unique_ptr<ExprNode>& slot, const ColumnInfo& column);
 
     void Report(SemanticErrorKind kind, std::string identifier, std::string message,
                 SourcePos pos, Severity severity = Severity::kError);

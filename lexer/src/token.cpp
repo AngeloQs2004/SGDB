@@ -9,6 +9,9 @@ std::string_view ToString(TokenType type) {
         case TokenType::kKeywordWhere: return "KEYWORD_WHERE";
         case TokenType::kKeywordAnd: return "KEYWORD_AND";
         case TokenType::kKeywordOr: return "KEYWORD_OR";
+        case TokenType::kKeywordInsert: return "KEYWORD_INSERT";
+        case TokenType::kKeywordInto: return "KEYWORD_INTO";
+        case TokenType::kKeywordValues: return "KEYWORD_VALUES";
         case TokenType::kIdentifier: return "IDENTIFIER";
         case TokenType::kIntegerLiteral: return "INTEGER_LITERAL";
         case TokenType::kDecimalLiteral: return "DECIMAL_LITERAL";
@@ -22,6 +25,8 @@ std::string_view ToString(TokenType type) {
         case TokenType::kComma: return "COMMA";
         case TokenType::kSemicolon: return "SEMICOLON";
         case TokenType::kAsterisk: return "ASTERISK";
+        case TokenType::kLeftParen: return "LEFT_PAREN";
+        case TokenType::kRightParen: return "RIGHT_PAREN";
         case TokenType::kEndOfInput: return "EOF";
     }
     return "UNKNOWN";

@@ -42,6 +42,22 @@ public:
         }
     }
 
+    void Visit(InsertStmtNode& node) override {
+        Line("InsertStmt", node.Pos());
+        const auto& values = node.Values();
+        Branch(false, [&] {
+            Label("Into");
+            Child(*node.Table(), true);
+        });
+        Branch(true, [&] {
+            Label("Values (" + std::to_string(values.size()) +
+                  (values.size() == 1 ? " valor)" : " valores)"));
+            for (std::size_t i = 0; i < values.size(); ++i) {
+                Child(*values[i], i + 1 == values.size());
+            }
+        });
+    }
+
     void Visit(TableRefNode& node) override {
         std::string text = "TableRef " + node.Name();
         if (const TableInfo* t = node.Resolved()) {
@@ -127,7 +143,7 @@ private:
 
 }  // namespace
 
-std::string PrintAst(SelectStmtNode& stmt, bool show_positions) {
+std::string PrintAst(AstNode& stmt, bool show_positions) {
     AstPrinter printer(show_positions);
     stmt.Accept(printer);
     return printer.Result();

@@ -249,6 +249,7 @@ std::string TcpServer::HandleRequest(const std::string& request, bool& close_aft
         reply.table.column_types = {"VARCHAR", "INT", "VARCHAR", "VARCHAR"};
         reply.table.access_path = "catalog";
         for (const exec::TableStore* t : storage_.Tables()) {
+            const auto lock = t->LockShared();  // un INSERT puede estar cambiando el contador
             reply.table.rows.push_back({t->Name(), std::to_string(t->RecordCount()), t->Info().storage,
                                         t->Index() != nullptr ? "B+ Tree" : "-"});
         }
@@ -286,6 +287,12 @@ std::string TcpServer::HandleRequest(const std::string& request, bool& close_aft
     }
 
     exec::QueryExecutor executor(storage_, config_.use_indexes);
+    if (pipeline.IsInsert()) {
+        exec::ResultSet result = executor.Execute(*pipeline.insert);
+        ++ok_;
+        Log("  ok 1 fila insertada (" + result.access_path + "): " + OneLine(sql));
+        return EncodeReply(ToWire(result));
+    }
     exec::ResultSet result = executor.Execute(*pipeline.ast);
     ++ok_;
     Log("  ok " + std::to_string(result.rows.size()) + " filas (" + result.access_path + "): " + OneLine(sql));

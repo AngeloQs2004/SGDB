@@ -223,6 +223,10 @@ LexResult Lexer::Tokenize() {
             result_.tokens.push_back(ScanPunctuation(TokenType::kSemicolon));
         } else if (c == '*') {
             result_.tokens.push_back(ScanPunctuation(TokenType::kAsterisk));
+        } else if (c == '(') {
+            result_.tokens.push_back(ScanPunctuation(TokenType::kLeftParen));
+        } else if (c == ')') {
+            result_.tokens.push_back(ScanPunctuation(TokenType::kRightParen));
         } else {
             ReportUnexpectedCharacter(line_, column_);
         }

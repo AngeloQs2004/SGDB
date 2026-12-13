@@ -375,5 +375,160 @@ TEST(ConcurrencyTest, ExclusiveLockWaitsForRunningScans) {
     EXPECT_TRUE(writer_got_lock.load());
 }
 
+// ---------------------------------------------------------------------------
+// INSERT (sobre WritableData: Data() es de solo lectura para las pruebas de SELECT)
+// ---------------------------------------------------------------------------
+
+/// Ejecuta una sentencia (SELECT o INSERT) sobre el conjunto de datos escribible.
+ResultSet RunOn(Dataset& data, const std::string& sql) {
+    semantic::PipelineResult pipeline = semantic::RunPipeline(sql, data.catalog);
+    if (!pipeline.Ok()) {
+        throw std::runtime_error("la sentencia no compila: " + sql);
+    }
+    QueryExecutor executor(*data.engine);
+    return pipeline.IsInsert() ? executor.Execute(*pipeline.insert) : executor.Execute(*pipeline.ast);
+}
+
+std::string StudentInsert(int id) {
+    return "INSERT INTO estudiantes VALUES (" + std::to_string(id) + ", 'Nuevo" +
+           std::to_string(id) + "', 20, 15.5, TRUE, 'Sistemas');";
+}
+
+TEST(InsertTest, InsertedRowIsVisibleToSelectByIndexAndByScan) {
+    Dataset& data = WritableData();
+    const auto before = data.engine->Table("estudiantes").RecordCount();
+    const ResultSet inserted = RunOn(data, "INSERT INTO estudiantes VALUES "
+                                          "(5001, 'Angel', 21, 17.5, TRUE, 'Computacion');");
+    ASSERT_EQ(inserted.columns.size(), 1U);
+    EXPECT_EQ(inserted.columns[0].name, "filas_insertadas");
+    EXPECT_EQ(DatumToString(inserted.rows.at(0).values.at(0)), "1");
+
+    const ResultSet by_index = RunOn(data, "SELECT * FROM estudiantes WHERE id = 5001;");
+    EXPECT_EQ(by_index.access_path, "IndexLookup(B+Tree)");
+    ASSERT_EQ(by_index.rows.size(), 1U);
+    EXPECT_EQ(DatumToString(by_index.rows[0].values[1]), "Angel");
+    EXPECT_EQ(DatumToString(by_index.rows[0].values[3]), "17.5");
+    EXPECT_EQ(DatumToString(by_index.rows[0].values[4]), "TRUE");
+
+    const ResultSet by_scan = RunOn(data, "SELECT nombre FROM estudiantes WHERE nombre = 'Angel';");
+    EXPECT_EQ(by_scan.access_path, "SeqScan");
+    EXPECT_EQ(by_scan.rows.size(), 1U);
+    EXPECT_EQ(data.engine->Table("estudiantes").RecordCount(), before + 1);
+}
+
+TEST(InsertTest, IntegerIntoFloatColumnIsPromoted) {
+    Dataset& data = WritableData();
+    (void)RunOn(data, "INSERT INTO estudiantes VALUES (5002, 'Ana', 20, 18, FALSE, 'Civil');");
+    const ResultSet r = RunOn(data, "SELECT nota FROM estudiantes WHERE id = 5002;");
+    ASSERT_EQ(r.rows.size(), 1U);
+    EXPECT_TRUE(std::holds_alternative<double>(r.rows[0].values[0]));
+    EXPECT_EQ(DatumToString(r.rows[0].values[0]), Fmt(18.0));
+}
+
+TEST(InsertTest, DuplicateIntPrimaryKeyIsRejectedAndNothingChanges) {
+    Dataset& data = WritableData();
+    TableStore& store = data.engine->Table("estudiantes");
+    const auto before = store.RecordCount();
+    EXPECT_THROW((void)RunOn(data, StudentInsert(7)), ExecError);  // id 7 ya existe
+    EXPECT_EQ(store.RecordCount(), before);
+    EXPECT_EQ(store.Heap().CountRecordsByScan(), before);
+}
+
+TEST(InsertTest, DuplicateVarcharPrimaryKeyIsDetectedWithoutIndex) {
+    Dataset& data = WritableData();
+    ASSERT_EQ(data.engine->Table("cursos").Index(), nullptr);
+    EXPECT_THROW((void)RunOn(data, "INSERT INTO cursos VALUES ('" + Code(5) + "', 'X', 3, TRUE);"),
+                 ExecError);
+    (void)RunOn(data, "INSERT INTO cursos VALUES ('EDA', 'Estructuras de Datos', 4, TRUE);");
+    EXPECT_EQ(RunOn(data, "SELECT * FROM cursos WHERE codigo = 'EDA';").rows.size(), 1U);
+    EXPECT_THROW((void)RunOn(data, "INSERT INTO cursos VALUES ('EDA', 'Otra vez', 4, TRUE);"),
+                 ExecError);
+}
+
+TEST(InsertTest, InsertedRowSurvivesReopeningTheFiles) {
+    Dataset& data = WritableData();
+    const auto before = data.engine->Table("estudiantes").RecordCount();
+    (void)RunOn(data, StudentInsert(5003));
+    data.Reopen();  // como reiniciar el servidor: todo se vuelve a leer del disco
+    TableStore& store = data.engine->Table("estudiantes");
+    EXPECT_EQ(store.RecordCount(), before + 1);
+    EXPECT_EQ(RunOn(data, "SELECT id FROM estudiantes WHERE id = 5003;").rows.size(), 1U);
+    std::string why;
+    EXPECT_TRUE(store.Index()->Validate(&why)) << why;
+}
+
+// Muchos hilos insertan claves distintas mientras otros barren la tabla. Sin el
+// lock exclusivo de TableStore::Insert se perderían filas, el contador del
+// catálogo no cuadraría con el barrido o el B+ Tree quedaría inconsistente.
+TEST(InsertTest, ConcurrentInsertsAndScansKeepTheTableConsistent) {
+    Dataset& data = WritableData();
+    TableStore& store = data.engine->Table("estudiantes");
+    const auto before = store.RecordCount();
+    constexpr int kWriters = 8;
+    constexpr int kPerWriter = 40;
+
+    std::atomic<int> failures{0};
+    std::atomic<bool> writing{true};
+    std::vector<std::thread> threads;
+    for (int w = 0; w < kWriters; ++w) {
+        threads.emplace_back([&, w] {
+            for (int i = 0; i < kPerWriter; ++i) {
+                try {
+                    (void)RunOn(data, StudentInsert(10000 + w * kPerWriter + i));
+                } catch (const std::exception&) {
+                    ++failures;
+                }
+            }
+        });
+    }
+    std::thread reader([&] {
+        while (writing) {
+            try {
+                // Un barrido ve la tabla antes o después de cada INSERT, nunca a medias.
+                const auto n = RunOn(data, "SELECT id FROM estudiantes WHERE id >= 10000;").rows.size();
+                if (n > static_cast<std::size_t>(kWriters * kPerWriter)) ++failures;
+            } catch (const std::exception&) {
+                ++failures;
+            }
+        }
+    });
+    for (auto& t : threads) t.join();
+    writing = false;
+    reader.join();
+
+    EXPECT_EQ(failures.load(), 0);
+    const auto expected = before + static_cast<std::uint64_t>(kWriters * kPerWriter);
+    EXPECT_EQ(store.RecordCount(), expected);
+    EXPECT_EQ(store.Heap().CountRecordsByScan(), expected);
+    EXPECT_EQ(RunOn(data, "SELECT id FROM estudiantes WHERE id >= 10000;").rows.size(),
+              static_cast<std::size_t>(kWriters * kPerWriter));
+    std::string why;
+    EXPECT_TRUE(store.Index()->Validate(&why)) << why;
+    EXPECT_TRUE(store.Pool().AllPagesUnpinned());
+}
+
+// La comprobación de PK y la inserción son un solo paso: de varios clientes que
+// insertan la misma clave a la vez, gana exactamente uno.
+TEST(InsertTest, SameKeyFromManyThreadsIsInsertedExactlyOnce) {
+    Dataset& data = WritableData();
+    std::atomic<int> ok{0};
+    std::atomic<int> duplicates{0};
+    std::vector<std::thread> threads;
+    for (int t = 0; t < 8; ++t) {
+        threads.emplace_back([&] {
+            try {
+                (void)RunOn(data, StudentInsert(20000));
+                ++ok;
+            } catch (const ExecError&) {
+                ++duplicates;
+            }
+        });
+    }
+    for (auto& t : threads) t.join();
+    EXPECT_EQ(ok.load(), 1);
+    EXPECT_EQ(duplicates.load(), 7);
+    EXPECT_EQ(RunOn(data, "SELECT id FROM estudiantes WHERE id = 20000;").rows.size(), 1U);
+}
+
 }  // namespace
 }  // namespace minidb::exec

@@ -26,6 +26,7 @@ class AstVisitor;
 //
 //   AstNode
 //   ├── SelectStmtNode        SELECT <proyeccion> FROM <tabla> [WHERE <expr>]
+//   ├── InsertStmtNode        INSERT INTO <tabla> VALUES ( <literal>, ... )
 //   ├── TableRefNode          tabla del FROM (+ TableInfo resuelto)
 //   └── ExprNode              (decorado con DataType)
 //       ├── StarNode          '*' antes de la expansion
@@ -190,12 +191,33 @@ private:
     bool select_all_ = false;
 };
 
+// INSERT INTO <tabla> VALUES ( v1, ..., vn );
+// Los valores van en el orden ordinal de las columnas de la tabla. El analizador
+// semantico comprueba que sean literales del tipo de cada columna y envuelve en
+// un CastNode los INT que van a una columna FLOAT.
+class InsertStmtNode final : public AstNode {
+public:
+    explicit InsertStmtNode(SourcePos pos) : AstNode(pos) {}
+    void Accept(AstVisitor& visitor) override;
+
+    [[nodiscard]] TableRefNode* Table() const { return table_.get(); }
+    void SetTable(std::unique_ptr<TableRefNode> table) { table_ = std::move(table); }
+
+    std::vector<std::unique_ptr<ExprNode>>& Values() { return values_; }
+    [[nodiscard]] const std::vector<std::unique_ptr<ExprNode>>& Values() const { return values_; }
+
+private:
+    std::unique_ptr<TableRefNode> table_;
+    std::vector<std::unique_ptr<ExprNode>> values_;
+};
+
 // Patron Visitor: el analizador semantico y la impresora recorren el AST sin
 // que los nodos conozcan esas operaciones.
 class AstVisitor {
 public:
     virtual ~AstVisitor() = default;
     virtual void Visit(SelectStmtNode& node) = 0;
+    virtual void Visit(InsertStmtNode& node) = 0;
     virtual void Visit(TableRefNode& node) = 0;
     virtual void Visit(StarNode& node) = 0;
     virtual void Visit(ColumnNode& node) = 0;

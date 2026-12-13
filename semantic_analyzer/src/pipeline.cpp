@@ -27,8 +27,10 @@ PipelineResult RunPipeline(std::string_view sql, const CatalogManager& catalog,
         return r;
     }
     r.ast = std::move(built.ast);
+    r.insert = std::move(built.insert);
 
-    r.semantic = SemanticAnalyzer(catalog, policy).Analyze(*r.ast);
+    SemanticAnalyzer analyzer(catalog, policy);
+    r.semantic = r.insert != nullptr ? analyzer.Analyze(*r.insert) : analyzer.Analyze(*r.ast);
     r.stage = r.semantic.Ok() ? Stage::kAccepted : Stage::kSemantic;
     return r;
 }

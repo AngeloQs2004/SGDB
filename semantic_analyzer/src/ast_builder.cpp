@@ -42,12 +42,13 @@ BuildResult AstBuilder::Build() {
     token_pos_ = 0;
     rule_pos_ = 0;
     try {
-        result.ast = Query();
+        Query(result);
         if (rule_pos_ != derivation_.size()) {
             throw TranslationError("sobran producciones en la derivacion");
         }
     } catch (const std::exception& e) {
         result.ast.reset();
+        result.insert.reset();
         result.error = std::string("construccion del AST: ") + e.what();
     }
     return result;
@@ -73,10 +74,43 @@ const Token& AstBuilder::Match(TokenType type) {
     return tokens_[token_pos_++];
 }
 
+// <Query> es la sentencia completa: R1 para SELECT y R25 para INSERT.
+void AstBuilder::Query(BuildResult& out) {
+    if (Expand(NonTerminal::kQuery) == 25) {
+        out.insert = Insert();
+    } else {
+        out.ast = Select();
+    }
+}
+
+// R25 <Query> -> INSERT INTO id VALUES ( <Operand> <ValRest> ) ;
+//     Query.nodo = InsertStmt(TableRef(id.lex), [Operand.nodo] ++ ValRest.lista)
+// R26 <ValRest> -> , <Operand> <ValRest1>   ValRest1.her = ValRest.her ++ [Operand.nodo]
+// R27 <ValRest> -> ε                         ValRest.sin = ValRest.her
+// Los valores reutilizan <Operand>, asi TRUE/FALSE se reconocen igual que en el
+// WHERE. Un identificador que no sea TRUE/FALSE queda como Column y lo rechaza el
+// analizador semantico (en VALUES solo hay literales).
+std::unique_ptr<InsertStmtNode> AstBuilder::Insert() {
+    const Token& insert = Match(TokenType::kKeywordInsert);
+    auto stmt = std::make_unique<InsertStmtNode>(PosOf(insert));
+    Match(TokenType::kKeywordInto);
+    const Token& table = Match(TokenType::kIdentifier);
+    stmt->SetTable(std::make_unique<TableRefNode>(table.lexeme, PosOf(table)));
+    Match(TokenType::kKeywordValues);
+    Match(TokenType::kLeftParen);
+    stmt->Values().push_back(Operand());
+    while (Expand(NonTerminal::kValRest) == 26) {  // recursion de cola -> iteracion
+        Match(TokenType::kComma);
+        stmt->Values().push_back(Operand());
+    }
+    Match(TokenType::kRightParen);
+    Match(TokenType::kSemicolon);
+    return stmt;
+}
+
 // R1  <Query> -> SELECT <SelList> FROM id <WhereOpt> ;
 //     Query.nodo = SelectStmt(SelList.lista, TableRef(id.lex), WhereOpt.nodo)
-std::unique_ptr<SelectStmtNode> AstBuilder::Query() {
-    Expand(NonTerminal::kQuery);
+std::unique_ptr<SelectStmtNode> AstBuilder::Select() {
     const Token& select = Match(TokenType::kKeywordSelect);
     auto stmt = std::make_unique<SelectStmtNode>(PosOf(select));
     SelList(*stmt);

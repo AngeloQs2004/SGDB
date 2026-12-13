@@ -8,12 +8,15 @@ namespace minidb {
 namespace {
 
 // Palabras reservadas en mayusculas; la entrada se normaliza antes de comparar.
-constexpr std::array<std::pair<std::string_view, TokenType>, 5> kKeywords{{
+constexpr std::array<std::pair<std::string_view, TokenType>, 8> kKeywords{{
     {"SELECT", TokenType::kKeywordSelect},
     {"FROM", TokenType::kKeywordFrom},
     {"WHERE", TokenType::kKeywordWhere},
     {"AND", TokenType::kKeywordAnd},
     {"OR", TokenType::kKeywordOr},
+    {"INSERT", TokenType::kKeywordInsert},
+    {"INTO", TokenType::kKeywordInto},
+    {"VALUES", TokenType::kKeywordValues},
 }};
 
 bool EqualsIgnoreCase(std::string_view word, std::string_view upper_keyword) {

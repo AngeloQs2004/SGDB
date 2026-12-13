@@ -43,8 +43,8 @@ struct StorageOptions {
 /// Sincronización, de afuera hacia adentro:
 ///   1. `rw_` (std::shared_mutex): una consulta lo toma en modo *compartido*
 ///      durante todo el barrido, así que cualquier número de lectores avanza a la
-///      vez, mientras que un mantenimiento que reescribe el archivo
-///      (LockExclusive) los espera y bloquea a los nuevos.
+///      vez. Un INSERT lo toma en modo *exclusivo* (ver Insert): espera a que
+///      terminen los barridos en curso y bloquea a los nuevos hasta acabar.
 ///   2. El mutex interno del BufferPoolManager protege la tabla de páginas, el
 ///      reemplazador LRU y el flujo del archivo durante los microsegundos de cada
 ///      llamada.
@@ -75,11 +75,26 @@ public:
         return std::unique_lock(rw_);
     }
 
+    /// Inserta un registro y lo deja escrito en disco. Devuelve dónde quedó.
+    ///
+    /// Toma el lock exclusivo de la tabla durante toda la operación, porque:
+    ///   - TableHeap::InsertRecord son varios pasos (última página, ranura libre,
+    ///     página nueva) sobre el catálogo y los bytes de las páginas, que el mutex
+    ///     del buffer pool no protege: dos INSERT mezclados romperían la tabla;
+    ///   - BPlusTree::Insert puede dividir nodos y no es seguro con lectores a la vez;
+    ///   - un SELECT concurrente vería la tabla a medio escribir;
+    ///   - "la clave no existe" e "insertarla" deben ser un solo paso, o dos
+    ///     clientes con la misma PK pasarían ambos la comprobación.
+    /// Lanza ExecError si la clave primaria ya existe; en ese caso nada cambia.
+    RecordId Insert(const Record& record);
+
     /// Tupla de un registro físico (columnas en el orden del catálogo).
     [[nodiscard]] Tuple ToTuple(const Record& record) const;
 
 private:
     void ValidateAgainstCatalog() const;
+    /// ¿Ya hay un registro con esta clave primaria? Quien llama tiene el lock.
+    [[nodiscard]] bool ContainsKey(const Value& key) const;
 
     semantic::TableInfo info_;  // una copia: el store no depende del tiempo de vida del CatalogManager
     std::filesystem::path path_;

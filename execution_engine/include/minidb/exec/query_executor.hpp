@@ -47,6 +47,10 @@ public:
 
     [[nodiscard]] ResultSet Execute(const semantic::SelectStmtNode& stmt);
 
+    /// Ejecuta un INSERT ya analizado. El resultado es una tabla de una fila con
+    /// la columna `filas_insertadas`. Lanza ExecError si la clave primaria existe.
+    [[nodiscard]] ResultSet Execute(const semantic::InsertStmtNode& stmt);
+
 private:
     StorageEngine& storage_;
     bool use_indexes_;

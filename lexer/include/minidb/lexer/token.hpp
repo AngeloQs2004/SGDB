@@ -14,6 +14,9 @@ enum class TokenType {
     kKeywordWhere,
     kKeywordAnd,
     kKeywordOr,
+    kKeywordInsert,
+    kKeywordInto,
+    kKeywordValues,
     kIdentifier,
     kIntegerLiteral,
     kDecimalLiteral,
@@ -27,7 +30,9 @@ enum class TokenType {
     kComma,
     kSemicolon,
     kAsterisk,
-    kEndOfInput,
+    kLeftParen,
+    kRightParen,
+    kEndOfInput,  // debe ser el ultimo: kTerminalCount depende de el
 };
 
 /// Nombre legible de la categoria, por ejemplo "GREATER_EQUAL".

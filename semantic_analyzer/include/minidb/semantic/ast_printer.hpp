@@ -13,6 +13,6 @@ namespace minidb::semantic {
 // ├── Proyeccion (2 columnas)
 // │   ├── Column nombre -> estudiantes.nombre #2 : VARCHAR(50) [1:8]
 // ...
-[[nodiscard]] std::string PrintAst(SelectStmtNode& stmt, bool show_positions = true);
+[[nodiscard]] std::string PrintAst(AstNode& stmt, bool show_positions = true);
 
 }  // namespace minidb::semantic

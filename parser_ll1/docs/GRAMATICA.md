@@ -2,7 +2,8 @@
 
 Subconjunto SQL: `SELECT (* | col, ...) FROM tabla [WHERE cond] ;`
 con comparaciones `= <> < > <= >=` y operadores lógicos `AND`, `OR`
-(`AND` con mayor precedencia que `OR`).
+(`AND` con mayor precedencia que `OR`), e
+`INSERT INTO tabla VALUES ( valor, ... ) ;`.
 
 Terminales = categorías de token del lexer (Práctica 4). `$` = `kEndOfInput`.
 Abreviaturas: `id` identificador, `int` / `dec` / `str` literales. El signo de un
@@ -29,9 +30,18 @@ la gramática no necesita un operador unario.
 | 14    | `<Comp>     → <Operand> <RelOp> <Operand>` |
 | 15–18 | `<Operand>  → id \| int \| dec \| str` |
 | 19–24 | `<RelOp>    → = \| <> \| < \| > \| <= \| >=` |
+| 25    | `<Query>    → INSERT INTO id VALUES ( <Operand> <ValRest> ) ;` |
+| 26    | `<ValRest>  → , <Operand> <ValRest>` |
+| 27    | `<ValRest>  → ε` |
 
-Sin recursión izquierda (las listas usan `<ColRest>`, `<CondRest>`, `<AndRest>`
-recursivas por la derecha) y factorizada (ningún no terminal tiene dos
+Las reglas 25–27 se agregaron para `INSERT` sin renumerar las anteriores:
+`<Query>` es la sentencia completa y ahora tiene dos alternativas. Los valores
+reutilizan `<Operand>`, así que `TRUE`/`FALSE` (que el lexer entrega como `id`) se
+aceptan igual que en el `WHERE`. Que un valor sea un literal y no una columna lo
+comprueba el analizador semántico (SEM-10).
+
+Sin recursión izquierda (las listas usan `<ColRest>`, `<CondRest>`, `<AndRest>`,
+`<ValRest>` recursivas por la derecha) y factorizada (ningún no terminal tiene dos
 alternativas con el mismo prefijo).
 
 ## FIRST y FOLLOW
@@ -40,7 +50,7 @@ alternativas con el mismo prefijo).
 
 | No terminal  | FIRST          | FOLLOW                 |
 |--------------|----------------|------------------------|
-| `<Query>`    | {SELECT}       | {$}                    |
+| `<Query>`    | {SELECT, INSERT} | {$}                  |
 | `<SelList>`  | {*, id}        | {FROM}                 |
 | `<ColRest>`  | {`,`, ε}       | {FROM}                 |
 | `<WhereOpt>` | {WHERE, ε}     | {;}                    |
@@ -49,13 +59,15 @@ alternativas con el mismo prefijo).
 | `<AndExpr>`  | L              | {OR, ;}                |
 | `<AndRest>`  | {AND, ε}       | {OR, ;}                |
 | `<Comp>`     | L              | {AND, OR, ;}           |
-| `<Operand>`  | L              | R ∪ {AND, OR, ;}       |
+| `<Operand>`  | L              | R ∪ {AND, OR, ;, `,`, )} |
 | `<RelOp>`    | R              | L                      |
+| `<ValRest>`  | {`,`, ε}       | {)}                    |
 
 ### Condición LL(1)
 
 | No terminal  | Alternativas → conjunto de selección | ¿Disjuntos? |
 |--------------|--------------------------------------|-------------|
+| `<Query>`    | 1: {SELECT} · 25: {INSERT}           | sí |
 | `<SelList>`  | 2: {*} · 3: {id}                     | sí |
 | `<ColRest>`  | 4: {,} · 5: FOLLOW = {FROM}          | sí |
 | `<WhereOpt>` | 6: {WHERE} · 7: FOLLOW = {;}         | sí |
@@ -63,6 +75,7 @@ alternativas con el mismo prefijo).
 | `<AndRest>`  | 12: {AND} · 13: FOLLOW = {OR, ;}     | sí |
 | `<Operand>`  | 15–18: un terminal distinto cada una | sí |
 | `<RelOp>`    | 19–24: un terminal distinto cada una | sí |
+| `<ValRest>`  | 26: {,} · 27: FOLLOW = {)}           | sí |
 
 No hay conflictos: la gramática es LL(1).
 
@@ -70,6 +83,11 @@ No hay conflictos: la gramática es LL(1).
 
 Celda vacía = error sintáctico. `L` se expande en las columnas `id`, `int`,
 `dec`, `str`; `R` en las 6 columnas de operadores.
+
+Para `INSERT` se agregan las columnas `INSERT`, `INTO`, `VALUES`, `(` y `)`. Solo
+tres celdas nuevas tienen regla: `M[<Query>, INSERT] = 25`,
+`M[<ValRest>, ,] = 26` y `M[<ValRest>, )] = 27`. Ninguna choca con otra, así que
+la tabla sigue sin conflictos (lo comprueba `ParseTableTest.HasNoConflicts`).
 
 | A \ a        | SELECT | FROM | WHERE | AND | OR | *  | ,  | ;  | L        | R      | $ |
 |--------------|:------:|:----:|:-----:|:---:|:--:|:--:|:--:|:--:|:--------:|:------:|:-:|

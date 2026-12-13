@@ -34,13 +34,13 @@ using exec::td::kStudents;
 /// Un servidor que corre en un hilo de fondo mientras dura una prueba.
 class RunningServer {
 public:
-    explicit RunningServer(std::size_t max_clients = 64) {
+    explicit RunningServer(std::size_t max_clients = 64, exec::td::Dataset& data = Data()) {
         ServerConfig config;
         config.bind_address = "127.0.0.1";
         config.port = 0;
         config.verbose = false;
         config.max_clients = max_clients;
-        server_ = std::make_unique<TcpServer>(config, Data().catalog, *Data().engine);
+        server_ = std::make_unique<TcpServer>(config, data.catalog, *data.engine);
         server_->Start();
         thread_ = std::thread([this] { server_->Run(); });
     }
@@ -378,6 +378,76 @@ TEST(ServerTest, MixedWorkloadOnAllTablesWithErrorsAndDisconnectsInTheMiddle) {
     for (int i = 0; i < 100 && server.Server().Stats().active_clients > 0; ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     EXPECT_EQ(server.Server().Stats().active_clients, 0u);
+}
+
+// ---------------------------------------------------------------------------
+// INSERT entre clientes (sobre WritableData)
+// ---------------------------------------------------------------------------
+
+// La prueba pedida: un primer cliente se conecta e inserta un registro; después
+// un segundo cliente, con su propia conexión, lo consulta con SELECT.
+TEST(ServerInsertTest, RowInsertedByOneClientIsSeenByAnother) {
+    RunningServer server(64, exec::td::WritableData());
+    {
+        TcpClient first = Connect(server.Port());
+        const WireReply inserted = Ask(first, "INSERT INTO estudiantes VALUES "
+                                              "(3001, 'Angel Quispe', 21, 17.5, TRUE, 'Computacion');");
+        ASSERT_TRUE(inserted.ok) << inserted.error_message;
+        EXPECT_EQ(inserted.table.column_names, (std::vector<std::string>{"filas_insertadas"}));
+        EXPECT_EQ(inserted.table.rows, (std::vector<std::vector<std::string>>{{"1"}}));
+    }  // el primer cliente se desconecta
+
+    TcpClient second = Connect(server.Port());
+    const WireReply seen = Ask(second, "SELECT id, nombre, edad FROM estudiantes WHERE id = 3001;");
+    ASSERT_TRUE(seen.ok) << seen.error_message;
+    EXPECT_EQ(seen.table.rows,
+              (std::vector<std::vector<std::string>>{{"3001", "Angel Quispe", "21"}}));
+
+    const WireReply duplicate = Ask(second, "INSERT INTO estudiantes VALUES "
+                                            "(3001, 'Otro', 20, 10.0, FALSE, 'Civil');");
+    EXPECT_FALSE(duplicate.ok);
+    EXPECT_EQ(duplicate.error_stage, "EJECUCION");
+    // Un error no cierra la sesión.
+    EXPECT_TRUE(Ask(second, "SELECT id FROM estudiantes WHERE id = 3001;").ok);
+}
+
+TEST(ServerInsertTest, SemanticErrorsInInsertAreReportedToTheClient) {
+    RunningServer server(64, exec::td::WritableData());
+    TcpClient client = Connect(server.Port());
+    const WireReply few = Ask(client, "INSERT INTO estudiantes VALUES (3002, 'Solo dos');");
+    EXPECT_FALSE(few.ok);
+    EXPECT_EQ(few.error_stage, "SEMANTICO");
+    EXPECT_NE(few.error_message.find("SEM-09"), std::string::npos) << few.error_message;
+}
+
+TEST(ServerInsertTest, ClientsInsertingAtTheSameTimeAllSucceed) {
+    RunningServer server(64, exec::td::WritableData());
+    constexpr int kClients = 6;
+    constexpr int kRowsEach = 20;
+    std::atomic<int> errors{0};
+    std::vector<std::thread> clients;
+    for (int c = 0; c < kClients; ++c) {
+        clients.emplace_back([&, c] {
+            TcpClient client = Connect(server.Port());
+            for (int i = 0; i < kRowsEach; ++i) {
+                const int id = 40000 + c * kRowsEach + i;
+                WireReply reply;
+                std::string error;
+                if (!client.Execute("INSERT INTO estudiantes VALUES (" + std::to_string(id) +
+                                        ", 'C', 20, 1.0, TRUE, 'X');",
+                                    reply, error) ||
+                    !reply.ok) {
+                    ++errors;
+                }
+            }
+        });
+    }
+    for (auto& t : clients) t.join();
+    EXPECT_EQ(errors.load(), 0);
+
+    TcpClient reader = Connect(server.Port());
+    const WireReply all = Ask(reader, "SELECT id FROM estudiantes WHERE id >= 40000;");
+    EXPECT_EQ(all.table.rows.size(), static_cast<std::size_t>(kClients * kRowsEach));
 }
 
 }  // namespace

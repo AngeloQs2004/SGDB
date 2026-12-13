@@ -39,13 +39,16 @@ SyntaxError ExpectRejected(const std::string& sql) {
 
 // --- Gramatica y tabla -----------------------------------------------------
 
-TEST(GrammarTest, HasTwentyFourNumberedProductions) {
-    ASSERT_EQ(Productions().size(), 24U);
+TEST(GrammarTest, HasTwentySevenNumberedProductions) {
+    ASSERT_EQ(Productions().size(), 27U);
     for (std::size_t i = 0; i < Productions().size(); ++i) {
         EXPECT_EQ(Productions()[i].id, static_cast<int>(i + 1));
     }
     EXPECT_EQ(ToString(GetProduction(1)), "<Query> -> SELECT <SelList> FROM id <WhereOpt> ;");
     EXPECT_EQ(ToString(GetProduction(5)), "<ColRest> -> ε");
+    EXPECT_EQ(ToString(GetProduction(25)),
+              "<Query> -> INSERT INTO id VALUES ( <Operand> <ValRest> ) ;");
+    EXPECT_EQ(ToString(GetProduction(27)), "<ValRest> -> ε");
 }
 
 TEST(ParseTableTest, HasNoConflicts) { EXPECT_EQ(ParseTable().Conflicts(), 0U); }
@@ -134,6 +137,7 @@ TEST(ParserValidTest, EveryProductionIsUsedByAValidQuery) {
     const std::vector<std::string> queries = {
         "SELECT * FROM t;",
         "SELECT a, b FROM t WHERE a = 1 AND b <> 2.5 OR c < 'x' AND d > e OR f <= 3 AND g >= 4;",
+        "INSERT INTO t VALUES (1, 2.5, 'x', TRUE);",
     };
     std::vector<bool> used(Productions().size() + 1, false);
     for (const std::string& sql : queries) {
@@ -153,7 +157,7 @@ TEST(ParserValidTest, EveryProductionIsUsedByAValidQuery) {
 TEST(ParserErrorTest, StartsWithFrom) {
     const SyntaxError e = ExpectRejected("FROM t SELECT *;");
     EXPECT_EQ(e.found.type, T::kKeywordFrom);
-    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kKeywordSelect}));
+    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kKeywordSelect, T::kKeywordInsert}));
 }
 
 TEST(ParserErrorTest, WhereBeforeFrom) {
@@ -202,7 +206,42 @@ TEST(ParserErrorTest, MissingFrom) {
 TEST(ParserErrorTest, EmptyInput) {
     const SyntaxError e = ExpectRejected("");
     EXPECT_EQ(e.found.type, T::kEndOfInput);
-    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kKeywordSelect}));
+    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kKeywordSelect, T::kKeywordInsert}));
+}
+
+// --- INSERT ----------------------------------------------------------------
+
+TEST(ParserInsertTest, AcceptsInsertWithOneOrManyValues) {
+    ExpectAccepted("INSERT INTO t VALUES (1);");
+    ExpectAccepted("insert into estudiantes values (2001, 'Ana', 21, 17.5, TRUE, 'CC');");
+    ExpectAccepted("INSERT INTO t VALUES (-5, -3.2, 'it''s', FALSE);");
+}
+
+TEST(ParserInsertTest, InsertDerivationUsesRules25To27) {
+    const ParseResult result = ParseSql("INSERT INTO t VALUES (1, 'a');");
+    ASSERT_TRUE(result.Ok());
+    EXPECT_EQ(result.derivation, (std::vector<int>{25, 16, 26, 18, 27}));
+}
+
+TEST(ParserInsertTest, EmptyValueListIsRejected) {
+    const SyntaxError e = ExpectRejected("INSERT INTO t VALUES ();");
+    EXPECT_EQ(e.found.type, T::kRightParen);
+}
+
+TEST(ParserInsertTest, MissingIntoIsRejected) {
+    const SyntaxError e = ExpectRejected("INSERT t VALUES (1);");
+    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kKeywordInto}));
+}
+
+TEST(ParserInsertTest, MissingClosingParenIsRejected) {
+    const SyntaxError e = ExpectRejected("INSERT INTO t VALUES (1, 2;");
+    EXPECT_EQ(e.found.type, T::kSemicolon);
+    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kComma, T::kRightParen}));
+}
+
+TEST(ParserInsertTest, TrailingCommaIsRejected) {
+    const SyntaxError e = ExpectRejected("INSERT INTO t VALUES (1,);");
+    EXPECT_EQ(e.found.type, T::kRightParen);
 }
 
 // --- Errores: expresiones y listas mal formadas ----------------------------

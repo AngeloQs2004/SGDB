@@ -130,6 +130,51 @@ void TableStore::ValidateAgainstCatalog() const {
     }
 }
 
+bool TableStore::ContainsKey(const Value& key) const {
+    const std::size_t pk = catalog_->GetSchema().PrimaryKeyIndex();
+    if (index_ != nullptr) {
+        return index_->Search(std::get<std::int32_t>(key)).has_value();
+    }
+    // Sin índice (PK VARCHAR) se recorre la tabla: O(n), suficiente para este motor.
+    bool found = false;
+    PageId page = heap_->FirstPageId();
+    while (!found && page != kInvalidPageId) {
+        page = heap_->ForEachRecordInPage(page, [&](RecordId, const Record& record) {
+            found = found || record.GetValue(pk) == key;
+        });
+    }
+    return found;
+}
+
+RecordId TableStore::Insert(const Record& record) {
+    const auto lock = LockExclusive();
+
+    const Schema& schema = catalog_->GetSchema();
+    record.Validate(schema);
+    const Value& key = record.GetValue(schema.PrimaryKeyIndex());
+    if (ContainsKey(key)) {
+        throw ExecError("clave primaria duplicada: ya existe un registro con " +
+                        schema.PrimaryKeyColumn().name + " = " + ValueToString(key) +
+                        " en la tabla '" + info_.name + "'");
+    }
+
+    const RecordId rid = heap_->InsertRecord(record);
+    try {
+        if (index_ != nullptr) {
+            index_->Insert(std::get<std::int32_t>(key), rid);
+        }
+    } catch (...) {
+        (void)heap_->DeleteRecord(rid);  // sin entrada en el índice no debe quedar la fila
+        throw;
+    }
+    catalog_->IncrementRecordCount();
+
+    // Escritura inmediata: el registro sobrevive a un reinicio del servidor.
+    catalog_->Flush();
+    pool_->FlushAllPages();
+    return rid;
+}
+
 Tuple TableStore::ToTuple(const Record& record) const {
     const Schema& schema = catalog_->GetSchema();
     Tuple tuple;

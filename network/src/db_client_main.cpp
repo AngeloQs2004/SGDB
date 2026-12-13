@@ -1,6 +1,6 @@
 // db_client: consola interactiva (REPL) para el servidor SQL.
 //
-//   db_client [-h host] [-p puerto] [--max-rows N] [-e "SELECT ...;"] [-f archivo.sql]
+//   db_client [-h host] [-p puerto] [--max-rows N] [-e "SENTENCIA;"] [-f archivo.sql]
 //
 // Las sentencias terminan en ';' y pueden ocupar varias lineas. Comandos:
 //   .tables   lista las tablas del servidor      \q  .quit  exit   salir
@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
             else if (arg == "-e") inline_sql = value();
             else if (arg == "-f") file_path = value();
             else {
-                std::cerr << "uso: db_client [-h host] [-p puerto] [--max-rows N] [-e \"SELECT ...;\"] [-f archivo.sql]\n";
+                std::cerr << "uso: db_client [-h host] [-p puerto] [--max-rows N] [-e \"SENTENCIA;\"] [-f archivo.sql]\n";
                 return arg == "--help" ? 0 : 2;
             }
         } catch (const std::exception& e) {

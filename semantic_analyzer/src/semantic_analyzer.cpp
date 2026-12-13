@@ -18,6 +18,8 @@ std::string_view Code(SemanticErrorKind kind) {
         case SemanticErrorKind::kNonBooleanOperand: return "SEM-06";
         case SemanticErrorKind::kInvalidLiteral:    return "SEM-07";
         case SemanticErrorKind::kNonBooleanWhere:   return "SEM-08";
+        case SemanticErrorKind::kValueCount:        return "SEM-09";
+        case SemanticErrorKind::kNonLiteralValue:   return "SEM-10";
     }
     return "SEM-??";
 }
@@ -32,6 +34,8 @@ std::string_view Title(SemanticErrorKind kind) {
         case SemanticErrorKind::kNonBooleanOperand: return "operando no booleano";
         case SemanticErrorKind::kInvalidLiteral:    return "literal invalido";
         case SemanticErrorKind::kNonBooleanWhere:   return "condicion no booleana";
+        case SemanticErrorKind::kValueCount:        return "cantidad de valores incorrecta";
+        case SemanticErrorKind::kNonLiteralValue:   return "valor no literal";
     }
     return "error semantico";
 }
@@ -55,6 +59,14 @@ SemanticAnalyzer::SemanticAnalyzer(const CatalogManager& catalog, DuplicatePolic
     : catalog_(catalog), policy_(policy) {}
 
 SemanticResult SemanticAnalyzer::Analyze(SelectStmtNode& stmt) {
+    result_ = SemanticResult{};
+    scope_ = nullptr;
+    scope_failed_ = false;
+    stmt.Accept(*this);
+    return std::move(result_);
+}
+
+SemanticResult SemanticAnalyzer::Analyze(InsertStmtNode& stmt) {
     result_ = SemanticResult{};
     scope_ = nullptr;
     scope_failed_ = false;
@@ -89,6 +101,74 @@ void SemanticAnalyzer::Visit(SelectStmtNode& node) {
                    "la condicion \"" + ToSql(*where) + "\" es de tipo " +
                        std::string(ToString(t)) + ", se requiere BOOLEAN",
                    where->Pos());
+        }
+    }
+}
+
+// INSERT INTO t VALUES (...): tabla -> cada valor -> cantidad -> tipo por columna.
+void SemanticAnalyzer::Visit(InsertStmtNode& node) {
+    node.Table()->Accept(*this);
+
+    auto& values = node.Values();
+    for (auto& value : values) {
+        if (const auto* column = dynamic_cast<const ColumnNode*>(value.get())) {
+            value->SetType(DataType::kError);
+            Report(SemanticErrorKind::kNonLiteralValue, column->Name(),
+                   "'" + column->Name() + "' no es un valor: VALUES solo admite literales "
+                   "(enteros, decimales, 'texto', TRUE o FALSE)",
+                   column->Pos());
+            continue;
+        }
+        value->Accept(*this);  // rango de los literales INT
+    }
+
+    if (scope_ == nullptr) {
+        return;  // ya se reporto SEM-01
+    }
+    const std::vector<ColumnInfo>& columns = scope_->columns;
+    if (values.size() != columns.size()) {
+        Report(SemanticErrorKind::kValueCount, scope_->name,
+               "la tabla '" + scope_->name + "' tiene " + std::to_string(columns.size()) +
+                   " columnas y se dieron " + std::to_string(values.size()) + " valores",
+               node.Table()->Pos());
+        return;
+    }
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        CheckInsertValue(values[i], columns[i]);
+    }
+}
+
+// El valor i va a la columna de ordinal i. Mismas reglas que una asignacion:
+//   mismo tipo                -> valido (VARCHAR ademas respeta su longitud)
+//   INT en columna FLOAT      -> valido, se promueve con un CastNode
+//   cualquier otra combinacion -> SEM-04
+void SemanticAnalyzer::CheckInsertValue(std::unique_ptr<ExprNode>& slot, const ColumnInfo& column) {
+    const DataType given = slot->Type();
+    const DataType wanted = column.type.type;
+    if (given == DataType::kError) {
+        return;
+    }
+    if (given == DataType::kInt && wanted == DataType::kFloat) {
+        slot = std::make_unique<CastNode>(std::move(slot), DataType::kFloat);
+        return;
+    }
+    if (given != wanted) {
+        Report(SemanticErrorKind::kTypeMismatch, ToSql(*slot),
+               "la columna '" + column.name + "' es " + column.type.ToString() +
+                   " y el valor " + ToSql(*slot) + " es " + std::string(ToString(given)),
+               slot->Pos());
+        return;
+    }
+    if (wanted == DataType::kVarchar) {
+        // El disco limita VARCHAR(n) en bytes UTF-8; se mide igual para que lo que
+        // acepta el analizador nunca lo rechace despues el almacenamiento.
+        const auto& literal = dynamic_cast<const LiteralNode&>(*slot);
+        const std::size_t bytes = std::get<std::string>(literal.Value()).size();
+        if (bytes > column.type.length) {
+            Report(SemanticErrorKind::kInvalidLiteral, literal.Lexeme(),
+                   "el texto " + literal.Lexeme() + " ocupa " + std::to_string(bytes) +
+                       " bytes y la columna '" + column.name + "' es " + column.type.ToString(),
+                   literal.Pos());
         }
     }
 }

@@ -50,6 +50,37 @@ using semantic::LiteralNode;
     return static_cast<std::int32_t>(*value);
 }
 
+/// Valor físico de un literal del VALUES para una columna del tipo dado. El
+/// analizador semántico ya comprobó los tipos y envolvió en CastNode los INT que
+/// van a una columna FLOAT.
+[[nodiscard]] Value ToStoredValue(const ExprNode& expr, semantic::DataType column_type) {
+    const ExprNode* node = &expr;
+    if (const auto* cast = dynamic_cast<const semantic::CastNode*>(node)) {
+        node = &cast->Operand();
+    }
+    const auto* literal = dynamic_cast<const LiteralNode*>(node);
+    if (literal == nullptr) {
+        throw ExecError("El INSERT llegó al ejecutor con un valor que no es un literal");
+    }
+    const semantic::LiteralValue& v = literal->Value();
+    switch (column_type) {
+        case semantic::DataType::kInt:
+            return static_cast<std::int32_t>(std::get<std::int64_t>(v));
+        case semantic::DataType::kFloat:
+            if (const auto* i = std::get_if<std::int64_t>(&v)) {
+                return static_cast<double>(*i);
+            }
+            return std::get<double>(v);
+        case semantic::DataType::kVarchar:
+            return std::get<std::string>(v);
+        case semantic::DataType::kBoolean:
+            return std::get<bool>(v);
+        default:
+            break;
+    }
+    throw ExecError("Tipo de columna sin representación en disco");
+}
+
 [[nodiscard]] const semantic::ColumnInfo* PrimaryKeyOf(const semantic::TableInfo& table) {
     for (const semantic::ColumnInfo& column : table.columns) {
         if (column.primary_key) {
@@ -60,6 +91,36 @@ using semantic::LiteralNode;
 }
 
 }  // namespace
+
+ResultSet QueryExecutor::Execute(const semantic::InsertStmtNode& stmt) {
+    const auto started = std::chrono::steady_clock::now();
+
+    const semantic::TableRefNode* table = stmt.Table();
+    if (table == nullptr || table->Resolved() == nullptr) {
+        throw ExecError("El INSERT llegó al ejecutor sin tabla resuelta");
+    }
+    const semantic::TableInfo& info = *table->Resolved();
+    if (stmt.Values().size() != info.columns.size()) {
+        throw ExecError("El INSERT llegó al ejecutor con una cantidad de valores incorrecta");
+    }
+
+    std::vector<Value> values;
+    values.reserve(info.columns.size());
+    for (std::size_t i = 0; i < info.columns.size(); ++i) {
+        values.push_back(ToStoredValue(*stmt.Values()[i], info.columns[i].type.type));
+    }
+
+    TableStore& store = storage_.Table(info.name);
+    (void)store.Insert(Record(std::move(values)));  // toma el lock exclusivo de la tabla
+
+    ResultSet result;
+    result.columns.push_back({"filas_insertadas", semantic::DataType::kInt});
+    result.rows.push_back(Tuple{{semantic::LiteralValue{std::int64_t{1}}}});
+    result.access_path = store.Index() != nullptr ? "Insert(Heap+B+Tree)" : "Insert(Heap)";
+    result.elapsed_ms = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - started).count();
+    return result;
+}
 
 ResultSet QueryExecutor::Execute(const semantic::SelectStmtNode& stmt) {
     const auto started = std::chrono::steady_clock::now();

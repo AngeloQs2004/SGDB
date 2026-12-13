@@ -522,5 +522,20 @@ TEST(LexerEdgeCases, MalformedNegativeNumbersAreOneError) {
     }
 }
 
+TEST(LexerTest, InsertKeywordsAndParentheses) {
+    const LexResult result = Lex("insert INTO t Values (1, 'a');");
+    EXPECT_TRUE(result.Ok());
+    EXPECT_EQ(Types(result),
+              (std::vector<TokenType>{Type::kKeywordInsert, Type::kKeywordInto,
+                                      Type::kIdentifier, Type::kKeywordValues,
+                                      Type::kLeftParen, Type::kIntegerLiteral, Type::kComma,
+                                      Type::kStringLiteral, Type::kRightParen,
+                                      Type::kSemicolon, Type::kEndOfInput}));
+    // Como el resto de palabras reservadas, solo cuenta la palabra completa.
+    EXPECT_EQ(Types(Lex("inserted into_x valuesx")),
+              (std::vector<TokenType>{Type::kIdentifier, Type::kIdentifier, Type::kIdentifier,
+                                      Type::kEndOfInput}));
+}
+
 }  // namespace
 }  // namespace minidb

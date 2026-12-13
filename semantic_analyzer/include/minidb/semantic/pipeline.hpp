@@ -24,11 +24,18 @@ struct PipelineResult {
     Stage stage = Stage::kLexical;
     LexResult lex;
     ParseResult parse;
-    std::unique_ptr<SelectStmtNode> ast;  // presente desde kSemantic en adelante
+    std::unique_ptr<SelectStmtNode> ast;     // SELECT: presente desde kSemantic en adelante
+    std::unique_ptr<InsertStmtNode> insert;  // INSERT: presente desde kSemantic en adelante
     std::string translation_error;
     SemanticResult semantic;
 
     [[nodiscard]] bool Ok() const { return stage == Stage::kAccepted; }
+    [[nodiscard]] bool IsInsert() const { return insert != nullptr; }
+
+    // Raiz del AST, sea SELECT o INSERT (nullptr antes de kSemantic).
+    [[nodiscard]] AstNode* Root() const {
+        return insert != nullptr ? static_cast<AstNode*>(insert.get()) : ast.get();
+    }
 };
 
 // Lexer -> Parser LL(1) -> SDT (AST) -> Analizador semantico.

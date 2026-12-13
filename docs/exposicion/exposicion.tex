@@ -1,0 +1,782 @@
+% Exposición del Trabajo Final: SGDB, motor SQL en disco y servidor concurrente.
+% Compilar desde esta carpeta:  latexmk -lualatex exposicion.tex
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{beamerthemesgdb}
+\usepackage[spanish,es-noquoting,es-noshorthands,es-tabla]{babel}
+\usepackage{multicol}
+\usepackage{multirow}
+
+% ------------------------------------------------------------------ orden
+% El deck sigue los 8 bloques del guion de exposición (guion_exposicion.pdf).
+% Responsables y minutos de cada bloque: \bloqresp y \bloqmin en beamerthemesgdb.sty.
+
+\newcommand{\cod}[1]{{\ttfamily #1}}
+\newcommand{\ev}{../informe_final}
+
+% Lámina de cotejo del criterio de aceptación.
+% #1 entregable, #2 criterio citado, #3 ítems de evidencia, #4 texto del sello, #5 rótulo del sello
+\newcommand{\cotejo}[5]{%
+  \etapas{}%
+  \begin{frame}{Entregable #1: criterio cotejado}
+    \begin{columns}[T,onlytextwidth]
+      \column{0.40\textwidth}
+        {\fontsize{13.5}{16.5}\selectfont\bfseries «#2»\par}
+        \vspace{3pt}{\typefont\fontsize{8.5}{10}\selectfont\color{tintasuave}— Enunciado, §5\par}
+        \vspace{12pt}
+        \hspace*{6pt}\sello[#5]{#4}
+      \column{0.55\textwidth}
+        \rotulo{Dónde se demuestra}\par\vspace{2pt}
+        {\fontsize{9.4}{11.2}\selectfont
+        \begin{enumerate}\setlength{\itemsep}{1.5pt}
+          #3
+        \end{enumerate}}
+    \end{columns}
+  \end{frame}}
+
+% Diagrama cliente--servidor multihilo (bloques 1 y 6).
+\newcommand{\diagramaServidor}{%
+\begin{tikzpicture}[b/.style={tarjeta,align=center,minimum height=0.72cm,inner sep=3pt,font=\fontsize{8.8}{10}\selectfont},
+      s/.style={rounded corners=1.5pt,draw=guia3,line width=.8pt,fill=guia3!8,align=center,inner sep=4pt,font=\fontsize{8.8}{10}\selectfont},
+      flecha/.style={-{Stealth[length=4pt]},tinta,line width=.6pt}]
+    \node[b] (c1) at (0,1.0) {db\_client 1};
+    \node[b] (c2) at (0,0) {db\_client 2};
+    \node[b] (c3) at (0,-1.0) {db\_client $n$};
+    \node[b,minimum width=2.7cm] (acc) at (3.5,0) {\textbf{TcpServer}\\hilo aceptador\\\cod{poll} 200 ms + \cod{accept}};
+    \node[b] (w1) at (6.6,1.0) {hilo 1};
+    \node[b] (w2) at (6.6,0) {hilo 2};
+    \node[b] (w3) at (6.6,-1.0) {hilo $n$};
+    \node[s] (cat) at (9.85,0.85) {\cod{CatalogManager}\\inmutable, sin locks};
+    \node[s] (se) at (9.85,-0.75) {\cod{StorageEngine}\\locks por tabla + pool};
+    \node[draw=tinta!70,line width=.5pt,fill=fondocajon,cylinder,shape border rotate=90,aspect=0.22,align=center,font=\ttfamily\fontsize{7.6}{9}\selectfont,inner sep=3pt] (d) at (13.1,-0.75) {estudiantes.tbl\\cursos.tbl\\matriculas.tbl};
+    \foreach \i in {1,2,3} {\draw[flecha,<->] (c\i.east) -- (acc.west); \draw[flecha] (acc.east) -- (w\i.west); \draw[flecha] (w\i.east) -- (se.west);}
+    \draw[flecha] (w1.east) -- (cat.west);
+    \draw[flecha,<->] (se) -- (d);
+  \end{tikzpicture}}
+
+\title{SGDB}
+\author{Condori Pallardel · Gama Llicahua · Quispe Suarez}
+\date{11 de diciembre de 2026}
+
+\begin{document}
+
+% ================================================================== PORTADA
+{\setbeamertemplate{headline}{}\setbeamertemplate{footline}{}
+\setbeamercolor{background canvas}{bg=roble}
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[roble] (current page.south west) rectangle (current page.north east);
+  \foreach \y/\o in {0.6/.05,1.9/.04,3.3/.06,4.4/.035,5.8/.05,7.1/.04,8.4/.05}
+    \draw[robleclaro,line width=2.4pt] ([yshift=\y cm]current page.south west) .. controls +(5,0.12) and +(-5,-0.1) .. ([yshift=\y cm+0.05cm]current page.south east);
+  % guía detrás de la ficha
+  \fill[guia0,rounded corners=2pt] ([xshift=1.55cm,yshift=7.6cm]current page.south west) -- ++(0,0.55) -- ++(0.18,0.55) -- ++(2.3,0) -- ++(0.18,-0.55) -- ++(0,-0.55) -- cycle;
+  \node[font=\condfont\bfseries\fontsize{9}{10}\selectfont,text=ficha] at ([xshift=2.88cm,yshift=8.43cm]current page.south west) {CATÁLOGO · EDA};
+  % la ficha catalográfica
+  \coordinate (fa) at ([xshift=1.2cm,yshift=0.55cm]current page.south west);
+  \coordinate (fb) at ([xshift=-1.2cm,yshift=-0.75cm]current page.north east);
+  \fill[ficha,rounded corners=2pt,drop shadow={opacity=.35,shadow xshift=1.2pt,shadow yshift=-1.8pt}] (fa) rectangle (fb);
+  % renglón de encabezamiento en rojo
+  \draw[filete,line width=1.1pt] ([xshift=0.25cm,yshift=-0.95cm]fa |- fb) -- ([xshift=-0.25cm,yshift=-0.95cm]fb);
+  % orificio de la varilla
+  \fill[roble] ($(fa)!0.5!(fa -| fb)+(0,0.42)$) circle (0.17);
+  % signatura
+  \node[anchor=north west,align=left,font=\typefont\fontsize{10}{12.5}\selectfont,text=tinta] at ([xshift=0.4cm,yshift=-1.2cm]fa |- fb)
+    {QA\\76.9\\.D3\\S47\\2026};
+  % escudo
+  \node[anchor=north east,inner sep=0pt] at ([xshift=-0.4cm,yshift=-0.2cm]fb) {\includegraphics[height=0.62cm]{\ev/Escudo_UNSA.png}};
+  % asiento principal, sobre el renglón rojo
+  \node[anchor=base west,text width=10.6cm,align=left,font=\fontsize{9.6}{11}\selectfont,text=tinta,inner sep=0pt] at ([xshift=2.1cm,yshift=-0.78cm]fa |- fb)
+    {Condori Pallardel, E. A. · Gama Llicahua, F. A. · Quispe Suarez, A. J.};
+  % cuerpo de la ficha
+  \node[anchor=north west,text width=10.9cm,align=left,text=tinta,inner sep=0pt] at ([xshift=2.5cm,yshift=-1.3cm]fa |- fb)
+    {{\bfseries\fontsize{21}{23.5}\selectfont Motor de ejecución SQL en disco y servidor concurrente\par}
+     \vspace{6pt}
+     {\fontsize{10}{12.4}\selectfont / SGDB: la Fase 1 (almacenamiento) unida a la Fase 2 (compilador de consultas), servida por TCP a varios clientes a la vez. --- Arequipa : \mbox{UNSA}, Escuela Profesional de Ciencia de la Computación, 2026.\par}
+     \vspace{7pt}
+     {\fontsize{9.4}{11.8}\selectfont\hangindent=1.2em
+      \inserttotalframenumber\ láminas : diagr., código, salidas reales ; 16:9.\par
+      \hangindent=1.2em Trabajo Final de Estructuras de Datos Avanzadas. Exposición y demo en vivo: 11 de diciembre de 2026. Código: \cod{github.com/AngeloQs2004/SGDB}\par
+      \vspace{5pt}
+      \hangindent=1.2em 1. Compiladores. 2. Bases de datos en disco. 3. Programación concurrente. I. Quispe Cruz, Marcela, docente. II. Gutiérrez Cáceres, Juan Carlos, docente.\par}};
+\end{tikzpicture}
+\end{frame}}
+
+% ================================================================== APERTURA
+
+% ================================================================== BLOQUE 1 · APERTURA (Quispe)
+
+\bloque{1}\etapas{red,lexer,parser,semantico,ejecutor,disco}
+\begin{frame}{Una consulta, de la tecla al disco}
+  \anclabloque{1}%
+  \relax{\centering
+  \begin{hoja}{13.6cm}\centering\ttfamily\fontsize{9}{11}\selectfont
+    minidb> SELECT nombre, nota FROM estudiantes WHERE edad >= 18 AND nota > 19;
+  \end{hoja}\par\vspace{4pt}
+  \begin{tikzpicture}[node distance=0.34cm,
+      etapa/.style={tarjeta,minimum width=1.92cm,minimum height=1.25cm,align=center,inner sep=3pt,
+                    font=\bfseries\fontsize{10}{11}\selectfont},
+      sale/.style={font=\fontsize{8.4}{10}\selectfont,text=tintasuave,align=center,text width=2.0cm},
+      flecha/.style={-{Stealth[length=5pt]},tinta,line width=.8pt}]
+    \node[etapa] (c) {db\_client};
+    \node[etapa,right=of c] (l) {Lexer};
+    \node[etapa,right=of l] (p) {Parser\\LL(1)};
+    \node[etapa,right=of p] (s) {Semántico};
+    \node[etapa,right=of s] (e) {Ejecutor};
+    \node[etapa,right=of e] (d) {Disco};
+    \foreach \a/\b in {c/l,l/p,p/s,s/e,e/d} \draw[flecha] (\a) -- (\b);
+    \node[sale,below=4pt of c] {trama TCP con longitud};
+    \node[sale,below=4pt of l] {16 tokens con línea:col};
+    \node[sale,below=4pt of p] {derivación y AST};
+    \node[sale,below=4pt of s] {AST tipado y \cod{CastNode}};
+    \node[sale,below=4pt of e] {tuplas filtradas y proyectadas};
+    \node[sale,below=4pt of d] {páginas de 4096 B};
+    \draw[flecha,guia3,dashed] (d.north) to[out=160,in=20] node[midway,above,font=\fontsize{8.4}{10}\selectfont,text=guia3]{respuesta OK / ERROR por el mismo hilo · sin optimizador: el AST se ejecuta tal cual} (c.north);
+  \end{tikzpicture}\par}
+\end{frame}
+
+\etapas{}
+
+\bloque{1}\etapas{red,lexer,parser,semantico,ejecutor,disco}
+\begin{frame}{Arquitectura: un hilo por cliente}
+  \begin{center}\diagramaServidor\end{center}
+  \vspace{2pt}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item Cada hilo: \cod{recv} → Lexer → Parser → Semántico → Ejecutor → \cod{send}.
+        \item Une el compilador de consultas con la Fase 1.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item Se comparten solo el catálogo (lectura) y el almacenamiento (sincronizado).
+        \item Lo demás vive en la pila del hilo. Informe, §3.1.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+% ================================================================== BLOQUE 2 · COMPILACIÓN (Quispe)
+
+\bloque{2}\etapas{}
+\begin{frame}{En vivo: compilar y levantar el servidor}
+  \anclabloque{2}%
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \pestanita{T0 · compilación}\par\vspace{-1pt}
+      \begin{hoja}{7.6cm}\ttfamily\fontsize{7.6}{9.4}\selectfont
+        git clone https://github.com/AngeloQs2004/SGDB.git\\
+        cd SGDB\\
+        cmake -S . -B build -DCMAKE\_BUILD\_TYPE=Release\\
+        cmake --build build -j
+      \end{hoja}\par\vspace{5pt}
+      \pestanita{T1 · servidor \ · \ C1 a C5 · clientes}\par\vspace{-1pt}
+      \begin{hoja}{7.6cm}\ttfamily\fontsize{7.6}{9.4}\selectfont
+        ./build/db\_server -p 5432\\
+        ./build/db\_client -p 5432 \ \textcolor{tintasuave}{\# en cada una de C1..C5}
+      \end{hoja}\par\vspace{5pt}
+      {\fontsize{9}{10.8}\selectfont De 15 s a 2 min, 0 warnings. Genera \cod{db\_server}, \cod{db\_client}, \cod{db\_populate}, \cod{sql\_lexer}, \cod{sql\_parser} y \cod{sql\_semantic}.}
+    \column{0.41\textwidth}
+      \pestanita{debe verse en T1}\par\vspace{-1pt}
+      \begin{hoja}{5.6cm}\ttfamily\fontsize{7.2}{8.8}\selectfont
+        db\_server escuchando en 0.0.0.0:5432\\
+        catálogo: semantic\_analyzer/catalog/\\
+        \hspace*{1em}esquema.csv (3 tablas)\\
+        \hspace*{1em}cursos: 1000 registros, sin índice\\
+        \hspace*{1em}estudiantes: 2000 registros,\\\hspace*{2em}índice B+ Tree\\
+        \hspace*{1em}matriculas: 5000 registros,\\\hspace*{2em}índice B+ Tree\\
+        Ctrl+C para detener.
+      \end{hoja}\par\vspace{5pt}
+      {\fontsize{9}{10.8}\selectfont T1 debe verse siempre: muestra cada conexión.}
+  \end{columns}
+\end{frame}
+
+% ================================================================== BLOQUE 3 · COMPILADOR (Quispe)
+
+\bloque{3}\etapas{lexer}
+% Fila de tokens del lexer: lexema en ficha y su tipo debajo.
+\newcommand{\filaTok}[2]{%
+  \gdef\xx{0}%
+  \foreach \lx/\tt in {#2}{%
+    \node[tok,anchor=west] (t) at (\xx,#1) {\lx};
+    \node[ty,below=1pt of t] {\tt};
+    \path (t.east); \pgfgetlastxy{\ex}{\ey}\pgfmathsetmacro{\xx}{\ex/28.4527+0.12}\global\let\xx\xx
+  }}
+
+\begin{frame}{De dónde sale el AST · 1. Lexer}
+  \anclabloque{3}%
+  \begin{center}
+  \begin{tikzpicture}[tok/.style={draw=tinta!65,line width=.45pt,fill=ficha,rounded corners=1.2pt,minimum height=0.62cm,
+        minimum width=1.55cm,inner xsep=4pt,font=\ttfamily\bfseries\fontsize{10}{11}\selectfont},
+      ty/.style={font=\condfont\fontsize{6.1}{7}\selectfont,text=tintasuave}]
+    \filaTok{0}{SELECT/KEYWORD\_SELECT, nombre/IDENTIFIER, {,}/COMMA, nota/IDENTIFIER, FROM/KEYWORD\_FROM, estudiantes/IDENTIFIER, WHERE/KEYWORD\_WHERE, edad/IDENTIFIER}
+    \filaTok{-1.25}{>=/GREATER\_EQUAL, 18/INTEGER\_LITERAL, AND/KEYWORD\_AND, nota/IDENTIFIER, >/GREATER, 19/INTEGER\_LITERAL, ;/SEMICOLON, EOF/EOF}
+  \end{tikzpicture}
+  \end{center}
+  \vspace{6pt}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item Reservadas sin distinguir mayúsculas; se lee la palabra entera, así que \cod{selected} es un identificador.
+        \item \emph{Maximal munch}: en \cod{a>=1}, \cod{>=} es un solo token.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item El \cod{-} pegado a un dígito entra en el literal (\cod{-5}, \cod{-3.2}): la gramática no necesita operador unario.
+        \item No se detiene en el primer error; todo lleva línea:columna (\cod{[1:8] Cadena sin cerrar}).
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\etapas{parser}
+
+\bloque{3}\etapas{parser}
+\begin{frame}{2. Gramática LL(1): 24 producciones}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.60\textwidth}
+      \begin{hoja}{8.5cm}\ttfamily\fontsize{8.2}{10.4}\selectfont
+        \begin{tabular}{@{}r@{\hspace{6pt}}l@{}}
+          1 & <Query> → SELECT <SelList> FROM id <WhereOpt> ;\\
+          2,3 & <SelList> → * \textbar{} id <ColRest>\\
+          4,5 & <ColRest> → , id <ColRest> \textbar{} ε\\
+          6,7 & <WhereOpt> → WHERE <Cond> \textbar{} ε\\
+          8 & <Cond> → <AndExpr> <CondRest>\\
+          9,10 & <CondRest> → OR <AndExpr> <CondRest> \textbar{} ε\\
+          11 & <AndExpr> → <Comp> <AndRest>\\
+          12,13 & <AndRest> → AND <Comp> <AndRest> \textbar{} ε\\
+          14 & <Comp> → <Operand> <RelOp> <Operand>\\
+          15–18 & <Operand> → id \textbar{} int \textbar{} dec \textbar{} str\\
+          19–24 & <RelOp> → = \textbar{} <> \textbar{} < \textbar{} > \textbar{} <= \textbar{} >=\\
+        \end{tabular}
+      \end{hoja}
+    \column{0.36\textwidth}
+      \begin{itemize}\setlength{\itemsep}{5pt}
+        \item \textbf{Sin recursión izquierda}: las listas usan colas recursivas por la derecha (\cod{ColRest}, \cod{CondRest}, \cod{AndRest}).
+        \item \textbf{Factorizada}: ningún no terminal tiene dos alternativas con el mismo prefijo.
+        \item \textbf{AND > OR} por la forma: \cod{Cond} se arma con \cod{AndExpr}, que se arma con \cod{Comp}.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\bloque{3}\etapas{parser}
+\newcommand{\pasoLL}[5]{{#2} & {#3} & {#4} & {#5}\\}
+\begin{frame}{El parser: una pila y la tabla M}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.40\textwidth}
+      \rotulo{El bucle de \cod{Parser::Parse}}\par\vspace{2pt}
+      \begin{itemize}\setlength{\itemsep}{3pt}\fontsize{9.8}{11.8}\selectfont
+        \item La pila arranca con \cod{\$ Query}.
+        \item Tope terminal: si coincide con el token, \emph{match}; si no, error.
+        \item Tope no terminal \cod{A}: se consulta \cod{M[A, a]} y se apila el lado derecho al revés.
+        \item Celda vacía: error con la lista de lo esperado.
+      \end{itemize}
+      \vspace{4pt}
+      {\fontsize{8.8}{10.6}\selectfont Con \cod{SELEC * FROM ...}: \textcolor{filete}{se encontró id 'SELEC'; se esperaba SELECT}.}
+    \column{0.57\textwidth}
+      \rotulo{Traza de SELECT * FROM cursos ;}\par\vspace{2pt}
+      {\ttfamily\fontsize{7.1}{9.0}\selectfont\renglones
+      \begin{tabular}{@{}r@{\hspace{5pt}}l@{\hspace{6pt}}l@{\hspace{6pt}}l@{}}
+        {\rmfamily\rotulo{\#}} & {\rmfamily\rotulo{Pila (tope a la derecha)}} & {\rmfamily\rotulo{Token}} & {\rmfamily\rotulo{Acción}}\\\hline
+        \pasoLL{1}{1}{\$ Query}{SELECT}{R1}
+        \pasoLL{2}{2}{\$ ; WhereOpt id FROM SelList SELECT}{SELECT}{match}
+        \pasoLL{2}{3}{\$ ; WhereOpt id FROM SelList}{*}{R2: SelList → *}
+        \pasoLL{3}{4}{\$ ; WhereOpt id FROM *}{*}{match}
+        \pasoLL{3}{5}{\$ ; WhereOpt id FROM}{FROM}{match}
+        \pasoLL{4}{6}{\$ ; WhereOpt id}{id}{match}
+        \pasoLL{4}{7}{\$ ; WhereOpt}{;}{R7: WhereOpt → ε}
+        \pasoLL{5}{8}{\$ ;}{;}{match}
+        \pasoLL{5}{9}{\$}{\$}{\textcolor{guia3}{\bfseries aceptar}}
+      \end{tabular}}
+  \end{columns}
+\end{frame}
+
+\etapas{semantico}
+
+\bloque{3}\etapas{lexer,parser}
+\begin{frame}{En vivo: lexer, parser y errores}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \pestanita{T0}\par\vspace{-1pt}
+      \begin{hoja}{6.9cm}\ttfamily\fontsize{7.2}{8.8}\selectfont
+        ./build/sql\_lexer -e "SELECT nombre FROM\\\hspace*{1em}estudiantes WHERE edad >= 18;"\\
+        \textcolor{tintasuave}{→ Tokens: 10 (incluye EOF)}\\[3pt]
+        ./build/sql\_parser -e "SELECT nombre FROM\\\hspace*{1em}estudiantes WHERE edad >= 18;"\\
+        \textcolor{tintasuave}{→ RESULTADO: ACEPTADA (22 pasos)}
+      \end{hoja}\par\vspace{6pt}
+      \begin{itemize}\setlength{\itemsep}{2pt}\fontsize{9.4}{11.2}\selectfont
+        \item La traza muestra pila, entrada y producción en cada paso.
+        \item Si falla una etapa, las siguientes no se ejecutan.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \pestanita{C1 · errores}\par\vspace{-1pt}
+      \begin{hoja}{6.3cm}\ttfamily\fontsize{7.2}{8.8}\selectfont
+        SELECT nombre @ FROM estudiantes;\\
+        \textcolor{filete}{ERROR LEXICO}\\
+        \textcolor{filete}{[1:15] Caracter no admitido: '@'}\\[4pt]
+        SELECT nombre FROM estudiantes WHERE;\\
+        \textcolor{filete}{ERROR SINTACTICO}\\
+        \textcolor{filete}{error sintactico en linea 1,}\\
+        \textcolor{filete}{columna 37: se encontro ';';}\\
+        \textcolor{filete}{se esperaba: id, int, dec, str}
+      \end{hoja}\par\vspace{6pt}
+      {\fontsize{9.4}{11.2}\selectfont El cliente sigue conectado. \emph{«Paso la palabra a Fernando.»}}
+  \end{columns}
+\end{frame}
+
+% ================================================================== BLOQUE 4 · MOTOR (Gama)
+
+\bloque{4}\etapas{semantico}
+\begin{frame}{3. Semántico: el AST se decora}
+  \anclabloque{4}%
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      {\fontsize{10}{12}\selectfont Un Visitor recorre el AST en tres pasadas:}\par\vspace{2pt}
+      \begin{enumerate}\setlength{\itemsep}{2pt}
+        \item \textbf{FROM}: resuelve la tabla y fija el alcance.
+        \item \textbf{SELECT}: \cod{*} $\rightarrow$ un \cod{ColumnNode} por columna, en orden ordinal; resuelve columnas y detecta duplicados.
+        \item \textbf{WHERE}: postorden; resuelve, tipa literales, comprueba operadores y anota el \cod{DataType} de cada nodo.
+      \end{enumerate}
+      \vspace{3pt}
+      {\fontsize{9.2}{11}\selectfont Informa \emph{todos} los errores en una pasada, sin errores en cascada.}
+    \column{0.47\textwidth}
+      \rotulo{Comparaciones = <> < > <= >=}\par\vspace{2pt}
+      {\fontsize{8.8}{10.6}\selectfont\renglones
+      \begin{tabular}{@{}l|cccc@{}}
+        & INT & FLOAT & VARCHAR & BOOL\\\hline
+        INT & $\checkmark$ & $\checkmark$ cast & SEM-04 & SEM-04\\
+        FLOAT & $\checkmark$ cast & $\checkmark$ & SEM-04 & SEM-04\\
+        VARCHAR & SEM-04 & SEM-04 & $\checkmark$ & SEM-04\\
+        BOOL & SEM-04 & SEM-04 & SEM-04 & = <>\\
+      \end{tabular}}\par\vspace{6pt}
+      {\fontsize{8.8}{10.8}\selectfont\renglones
+      \begin{tabular}{@{}>{\ttfamily}l l@{}}
+        SEM-01 & tabla inexistente\\
+        SEM-02 & columna inexistente (sugiere la más parecida)\\
+        SEM-03 & columna duplicada\\
+        SEM-05 & operador no aplicable (BOOLEAN con <)\\
+        SEM-07 & literal fuera de rango (INT de 32 bits)\\
+      \end{tabular}}
+  \end{columns}
+\end{frame}
+
+\bloque{4}\etapas{semantico}
+% Árbol AST compartido por las dos láminas siguientes.
+\newcommand{\arbolAST}[1]{%
+  \begin{tikzpicture}[n/.style={tarjeta,align=center,inner sep=3pt,font=\fontsize{8.6}{9.8}\selectfont,minimum height=0.78cm},
+      t/.style={font=\condfont\bfseries\fontsize{7.4}{8}\selectfont,text=guia2},
+      e/.style={tinta!70,line width=.6pt},
+      v/.style={draw=sello,fill=sello!8,text=sello,rounded corners=1pt,font=\ttfamily\bfseries\fontsize{8.4}{9}\selectfont,inner sep=2pt}]
+    \useasboundingbox (-4.95,-4.15) rectangle (4.95,0.75);
+    \node[n] (and) at (0,0) {\cod{BinaryExpr} AND\\[-1pt]{\condfont\fontsize{7.4}{8}\selectfont BOOLEAN}};
+    \node[n] (ge) at (-2.5,-1.25) {\cod{BinaryExpr} >=\\[-1pt]{\condfont\fontsize{7.4}{8}\selectfont BOOLEAN}};
+    \node[n] (gt) at (2.5,-1.25) {\cod{BinaryExpr} >\\[-1pt]{\condfont\fontsize{7.4}{8}\selectfont BOOLEAN}};
+    \node[n] (ed) at (-3.7,-2.5) {\cod{Column} edad\\[-1pt]{\condfont\fontsize{7.4}{8}\selectfont INT · ordinal 3}};
+    \node[n] (l18) at (-1.3,-2.5) {\cod{Literal} 18\\[-1pt]{\condfont\fontsize{7.4}{8}\selectfont INT}};
+    \node[n] (no) at (1.3,-2.5) {\cod{Column} nota\\[-1pt]{\condfont\fontsize{7.4}{8}\selectfont FLOAT · ordinal 4}};
+    \node[n,draw=guia1,line width=.8pt] (ca) at (3.7,-2.5) {\cod{Cast} $\rightarrow$ FLOAT\\[-1pt]{\condfont\fontsize{7.4}{8}\selectfont implícito}};
+    \node[n] (l19) at (3.7,-3.65) {\cod{Literal} 19\\[-1pt]{\condfont\fontsize{7.4}{8}\selectfont INT}};
+    \foreach \a/\b in {and/ge,and/gt,ge/ed,ge/l18,gt/no,gt/ca,ca/l19} \draw[e] (\a.south) -- (\b.north);
+    #1
+  \end{tikzpicture}}
+
+\begin{frame}{El AST tipado que recibe el ejecutor}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.30\textwidth}
+      \begin{hoja}{4.0cm}\ttfamily\fontsize{7.6}{9.4}\selectfont
+        SELECT nombre, nota\\FROM estudiantes\\WHERE edad >= 18\\\hspace*{1.2em}AND nota > 19;
+      \end{hoja}\par\vspace{8pt}
+      {\fontsize{9.4}{11.6}\selectfont
+      \textbf{SelectStmt}
+      \begin{itemize}\setlength{\itemsep}{1pt}\fontsize{9.2}{11}\selectfont
+        \item proyección: \cod{nombre} VARCHAR(50), \cod{nota} FLOAT
+        \item from: \cod{estudiantes}
+        \item where: el árbol de la derecha
+      \end{itemize}}
+
+    \column{0.67\textwidth}
+      \centering\arbolAST{}
+  \end{columns}
+\end{frame}
+
+\etapas{ejecutor}
+
+\bloque{4}\etapas{ejecutor}
+\begin{frame}{Postorden sobre una tupla real}
+  \begin{hoja}{14.1cm}\ttfamily\fontsize{8.6}{10}\selectfont
+    tupla leída de disco: (id=2, nombre='Alejandra Paredes Mamani', edad=31, nota=19.6, …)
+  \end{hoja}\par\vspace{4pt}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.66\textwidth}
+      \centering
+      \arbolAST{%
+        \only<1->{\node[v,above right=-3pt and -6pt of ed] {31}; \node[v,above right=-3pt and -6pt of l18] {18};}
+        \only<1->{\node[v,above right=-3pt and -8pt of ge] {TRUE};}
+        \only<1->{\node[v,above right=-3pt and -6pt of no] {19.6}; \node[v,above right=-3pt and -6pt of l19] {19}; \node[v,above right=-3pt and -8pt of ca] {19.0};}
+        \only<1->{\node[v,above right=-3pt and -8pt of gt] {TRUE};}
+        \only<1->{\node[v,above right=-3pt and -8pt of and] {TRUE};}}
+    \column{0.31\textwidth}
+      \begin{enumerate}\setlength{\itemsep}{3pt}\fontsize{9.6}{11.6}\selectfont
+        \item \cod{Column} lee \cod{values[ordinal-1]}; \cod{Literal} da su valor.
+        \item \cod{31 >= 18}: INT con INT.
+        \item El \cod{Cast} convierte 19 en 19.0.
+        \item \cod{19.6 > 19.0}: \cod{double}.
+        \item AND → TRUE: se proyecta \cod{(nombre, nota)}.
+      \end{enumerate}
+  \end{columns}
+\end{frame}
+
+\bloque{4}\etapas{semantico,ejecutor}
+\begin{frame}{En vivo: consultas y errores semánticos en C2}
+  \relax{\fontsize{8.4}{10}\selectfont\renglones
+  \begin{tabularx}{\textwidth}{@{}>{\ttfamily\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.2cm}@{}}
+    \multicolumn{1}{@{}l}{\rotulo{Consulta (sección 6.1 a 6.3 del enunciado)}} & \multicolumn{1}{l@{}}{\rotulo{Debe verse}}\\\arrayrulecolor{tinta}\midrule\renglones
+    SELECT id, nombre, edad, nota FROM estudiantes WHERE id <= 4; & 4 filas: proyección parcial\\\hline
+    SELECT * FROM cursos WHERE creditos = 6 AND obligatorio = TRUE; & 65 filas: \cod{*}, INT y BOOLEAN\\\hline
+    SELECT nombre, nota FROM estudiantes WHERE nota >= 19.5 AND activo = TRUE; & 49 filas: FLOAT y BOOLEAN\\\hline
+    SELECT id, curso\_codigo, nota\_final FROM matriculas WHERE semestre = '2025-1' AND aprobado = FALSE OR nota\_final >= 19.9; & 464 filas: VARCHAR, BOOLEAN y FLOAT con AND y OR\\\hline
+    SELECT * FROM estudiantes WHERE edad > 100; & 0 filas, sin error; la conexión sigue\\\arrayrulecolor{tinta}\bottomrule
+  \end{tabularx}}
+  \par\vspace{5pt}
+  \begin{hoja}{14.1cm}\ttfamily\fontsize{7.2}{8.8}\selectfont
+    SELECT zzz FROM estudiantes; \hfill \textcolor{filete}{[1:8] SEM-02 columna inexistente}\\
+    SELECT nombre FROM profesores; \hfill \textcolor{filete}{[1:20] SEM-01 tabla inexistente}\\
+    SELECT id FROM estudiantes WHERE nombre > 100; \hfill \textcolor{filete}{[1:41] SEM-04 no se puede comparar VARCHAR con INT}
+  \end{hoja}
+\end{frame}
+
+% ================================================================== BLOQUE 5 · ALMACENAMIENTO (Condori)
+
+\bloque{5}\etapas{disco}
+\begin{frame}{Fase 1: una tabla, un archivo}
+  \anclabloque{5}%
+  \begin{center}
+  \begin{tikzpicture}[pg/.style={draw=tinta!70,line width=.5pt,fill=ficha,minimum height=1.0cm,align=center,font=\fontsize{8.4}{9.5}\selectfont,inner sep=2pt}]
+    \node[anchor=west,font=\ttfamily\fontsize{9}{10}\selectfont] at (0,1.15) {data/estudiantes.tbl};
+    \node[pg,minimum width=1.75cm,anchor=west] (p0) at (0,0) {p0\\cabecera \cod{MIND}};
+    \node[pg,minimum width=1.75cm,right=0pt of p0] (p1) {p1\\\textbf{Catalog}};
+    \node[pg,minimum width=3.9cm,right=0pt of p1] (h) {p2 … pn\\\textbf{TableHeap}: páginas con ranuras};
+    \node[pg,minimum width=3.2cm,right=0pt of h] (b) {cabecera + nodos\\\textbf{B+ Tree} (PK INT)};
+    \node[anchor=west,font=\fontsize{8.4}{9.5}\selectfont,text=tintasuave] at ([xshift=4pt]b.east) {4096 B por página};
+    \node[tarjeta,minimum width=6.4cm,minimum height=0.95cm,align=center,font=\fontsize{9}{10.5}\selectfont] (bp) at (5.3,-1.75)
+      {\textbf{BufferPoolManager}: 64 frames, reemplazo LRU};
+    \draw[-{Stealth[length=4pt]},tinta,line width=.6pt] (h.south) -- (h.south |- bp.north);
+    \draw[-{Stealth[length=4pt]},tinta,line width=.6pt] (b.south) -- (b.south |- bp.north);
+    \draw[-{Stealth[length=4pt]},tinta,line width=.6pt] (p1.south) -- (p1.south |- bp.north);
+  \end{tikzpicture}
+  \end{center}
+  \vspace{2pt}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item Cada archivo: \cod{DiskManager}, pool, \cod{Catalog} y \cod{TableHeap}.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item \textbf{B+ Tree}: $t = 16$, un nodo por página, hojas enlazadas.
+        \item Añadimos FLOAT, BOOLEAN y pool \emph{thread-safe}.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\bloque{5}\etapas{disco}
+\begin{frame}{Sincronización en tres niveles}
+  \begin{columns}[c,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{tikzpicture}[lv/.style={rounded corners=3pt,line width=.7pt}]
+        \draw[lv,draw=guia1,fill=guia1!7] (0,0) rectangle (7.6,5.3);
+        \node[anchor=north west,font=\bfseries\fontsize{10}{11}\selectfont,text=guia1] at (0.2,5.15) {1 · \cod{std::shared\_mutex} por tabla};
+        \node[anchor=north west,font=\fontsize{8.4}{10}\selectfont,text=tinta,text width=7.1cm] at (0.2,4.72) {Modo compartido durante todo el barrido; lectores en paralelo.};
+        \draw[lv,draw=guia2,fill=guia2!8] (0.45,0.35) rectangle (7.15,3.95);
+        \node[anchor=north west,font=\bfseries\fontsize{10}{11}\selectfont,text=guia2] at (0.65,3.8) {2 · \cod{std::mutex} del BufferPool};
+        \node[anchor=north west,font=\fontsize{8.4}{10}\selectfont,text=tinta,text width=6.2cm] at (0.65,3.37) {Tabla de páginas, LRU, contadores y \cod{DiskManager}. Microsegundos.};
+        \draw[lv,draw=guia3,fill=guia3!9] (0.9,0.7) rectangle (6.7,2.55);
+        \node[anchor=north west,font=\bfseries\fontsize{10}{11}\selectfont,text=guia3] at (1.1,2.4) {3 · pin count + \cod{PageGuard}};
+        \node[anchor=north west,font=\fontsize{8.4}{10}\selectfont,text=tinta,text width=5.3cm] at (1.1,1.97) {Una página fijada no puede ser víctima del LRU; RAII la suelta aun con excepciones.};
+      \end{tikzpicture}
+    \column{0.44\textwidth}
+      \begin{itemize}\setlength{\itemsep}{5pt}
+        \item Solo lectura, pero el pool \emph{sí} cambia: tabla de páginas, LRU, posición del archivo.
+        \item Tablas distintas tienen locks y pools distintos: no compiten.
+        \item AST, tuplas y \cod{ResultSet} viven en la pila del hilo: ningún lock se sostiene mientras se compila o se responde.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\bloque{5}\etapas{disco}
+\begin{frame}{¿IndexLookup o SeqScan?}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{tikzpicture}[q/.style={tarjeta,align=center,text width=4.2cm,inner sep=4pt,font=\fontsize{9}{10.5}\selectfont},
+          flecha/.style={-{Stealth[length=4.5pt]},tinta,line width=.7pt},lab/.style={font=\fontsize{8}{9}\selectfont,text=tintasuave}]
+        \node[q] (q1) at (0,0) {¿La tabla tiene B+ Tree (PK INT)?};
+        \node[q] (q2) at (0,-1.6) {¿El WHERE contiene \cod{pk = entero}, alcanzable solo a través de \cod{AND}?};
+        \node[resultado=guia3] (ix) at (0,-3.3) {IndexLookup(B+Tree)\\[-1pt]{\normalfont\fontsize{8}{9}\selectfont un registro, WHERE completo encima}};
+        \node[resultado=guia2] (sq) at (4.1,-1.6) {SeqScan};
+        \draw[flecha] (q1) -- node[lab,left]{sí} (q2);
+        \draw[flecha] (q2) -- node[lab,left]{sí} (ix);
+        \draw[flecha] (q1.east) -| node[lab,above,pos=.25]{no} (sq.north);
+        \draw[flecha] (q2.east) -- node[lab,above]{no} (sq.west);
+      \end{tikzpicture}
+    \column{0.42\textwidth}
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item Bajo un \cod{OR} el índice se descarta: \cod{id = 7 OR edad > 30} perdería filas.
+        \item El WHERE completo se evalúa igual sobre el registro recuperado.
+        \item Una prueba compara índice y barrido para varios \cod{id}: resultados idénticos.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\bloque{5}\etapas{disco}
+\begin{frame}{En vivo: índice contra barrido en C3}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \begin{hoja}{7.8cm}\ttfamily\fontsize{7.8}{9.6}\selectfont
+        .tables\\[4pt]
+        SELECT id, estudiante\_id FROM matriculas\\\hspace*{1em}WHERE id = 4321;\\
+        \textcolor{guia3}{(1 fila) … acceso: IndexLookup(B+Tree)}\\[4pt]
+        SELECT id, estudiante\_id FROM matriculas\\\hspace*{1em}WHERE id = 4321 OR id = 0;\\
+        \textcolor{guia2}{(1 fila) … acceso: SeqScan}
+      \end{hoja}
+    \column{0.40\textwidth}
+      \begin{itemize}\setlength{\itemsep}{4pt}\fontsize{9.8}{11.8}\selectfont
+        \item \cod{.tables}: las 3 tablas con registros, archivo e índice.
+        \item Las dos devuelven la misma fila (4321, 1928).
+        \item Con \cod{OR} el índice se descarta: de unos 0,05 ms se pasa a unos 7 ms (medido en ensayo).
+      \end{itemize}
+      \vspace{4pt}
+      {\fontsize{9.4}{11.2}\selectfont \emph{«Fernando muestra ahora la concurrencia en vivo.»}}
+  \end{columns}
+\end{frame}
+
+% ================================================================== BLOQUE 6 · CONCURRENCIA (Gama)
+
+\bloque{6}\etapas{red}
+\begin{frame}{Protocolo: prefijo de longitud}
+  \anclabloque{6}%
+  \begin{center}
+  \begin{tikzpicture}[by/.style={draw=tinta!70,line width=.5pt,minimum height=0.7cm,minimum width=0.62cm,font=\ttfamily\fontsize{8.6}{9}\selectfont,inner sep=0pt}]
+    \foreach \v [count=\i] in {00,00,00,2B} \node[by,fill=guia3!12] at (\i*0.62,0) {\v};
+    \foreach \c [count=\i] in {S,E,L,E,C,T,\vsp{},*,\vsp{},F,R,O,M} \node[by,fill=ficha] at (2.48+\i*0.62,0) {\c};
+    \node[by,fill=ficha,minimum width=1.4cm] at (11.6,0) {…};
+    \draw[decorate,decoration={brace,amplitude=4pt,mirror},tinta] (0.31,-0.45) -- (2.79,-0.45) node[midway,below=5pt,font=\fontsize{8.4}{10}\selectfont,align=center] {4 B, \cod{uint32}\\big endian = 43};
+    \draw[decorate,decoration={brace,amplitude=4pt,mirror},tinta] (2.79,-0.45) -- (12.3,-0.45) node[midway,below=5pt,font=\fontsize{8.4}{10}\selectfont] {carga útil: la sentencia SQL en UTF-8 (máximo 1 MiB por petición)};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{-2pt}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.31\textwidth}
+      \pestanita{respuesta OK}\par\vspace{-1pt}
+      \begin{hoja}{4.1cm}\ttfamily\fontsize{7.6}{9.2}\selectfont
+        OK\\TIME\vsp{}<ms>\\ROWS\vsp{}<n>\\PATH\vsp{} SeqScan|IndexLookup\\COLS\vsp{}<k>\\<nombre>\vsp{}<tipo> \ \ (k líneas)\\<celda>\vsp{}<celda>… (n líneas)
+      \end{hoja}
+    \column{0.31\textwidth}
+      \pestanita{respuesta ERROR}\par\vspace{-1pt}
+      \begin{hoja}{4.1cm}\ttfamily\fontsize{7.6}{9.2}\selectfont
+        ERROR\\LEXICO | SINTACTICO |\\SEMANTICO | EJECUCION |\\PROTOCOLO\\<mensaje, una o varias líneas>
+      \end{hoja}
+      \par\vspace{2pt}{\fontsize{7.6}{9}\selectfont\color{tintasuave}\vsp\ = tabulador; se escapan \textbackslash\ \textbackslash t \textbackslash n \textbackslash r}
+    \column{0.33\textwidth}
+      \begin{itemize}\setlength{\itemsep}{4pt}\fontsize{9.6}{11.6}\selectfont
+        \item TCP es un flujo: \cod{RecvAll} repite \cod{recv} hasta completar.
+        \item Mejor que \cod{<EOF>}: la carga admite cualquier byte.
+        \item Cierre a mitad de trama: solo cae esa sesión.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\bloque{6}\etapas{red}
+\begin{frame}{En vivo: pruebas 6.4 y 6.5}
+  \pestanita{6.4 · T0: cinco clientes a la vez sobre estudiantes}\par\vspace{-1pt}
+  \begin{hoja}{14.1cm}\ttfamily\fontsize{7.4}{9}\selectfont
+    for e in 18 19 20 21 22; do ./build/db\_client -p 5432 -e "SELECT id FROM estudiantes WHERE edad = \$e;" \textbackslash\\
+    \hspace*{2em}| tail -n 1 | sed "s/\textasciicircum/edad=\$e -> /" \& done; wait\\
+    \textcolor{guia3}{→ edad 18: 105 filas · 19: 112 · 20: 91 · 21: 101 · 22: 104 \ (el orden de las líneas varía, los números no)}
+  \end{hoja}\par\vspace{6pt}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \rotulo{6.5 · errores y cierre forzado}\par\vspace{2pt}
+      \begin{enumerate}\setlength{\itemsep}{2pt}\fontsize{9.4}{11.2}\selectfont
+        \item C4: \cod{SELEC nombre FROM estudiantes;} → \cod{ERROR SINTACTICO}; sigue conectado.
+        \item C5: \cod{SELECT * FROM matriculas;} (5\,000 filas) y luego Ctrl+C.
+        \item C1: \cod{carrera = 'Medicina' AND edad < 20} → 40 filas.
+      \end{enumerate}
+    \column{0.41\textwidth}
+      \rotulo{Debe verse en T1}\par\vspace{2pt}
+      \begin{hoja}{5.6cm}\ttfamily\fontsize{7.2}{8.8}\selectfont
+        [cliente N] se desconectó\\\relax
+        [cliente N] sesión cerrada tras K sentencias
+      \end{hoja}\par\vspace{4pt}
+      {\fontsize{9.2}{11}\selectfont El hilo liberó su socket; el servidor sigue. \cod{id = 1500} → Carlos Zegarra Ramos.}
+  \end{columns}
+\end{frame}
+
+% ================================================================== BLOQUE 7 · PRUEBAS (Condori)
+
+\bloque{7}\etapas{}
+\begin{frame}{La batería de pruebas}
+  \anclabloque{7}%
+  \relax{\fontsize{8.6}{9.9}\selectfont\renglones
+  \begin{tabularx}{\textwidth}{@{}>{\bfseries}p{3.5cm}>{\raggedleft\arraybackslash}p{1.6cm}Y@{}}
+    \rotulo{Suite} & \rotulo{Pruebas} & \rotulo{Qué demuestra}\\\arrayrulecolor{tinta}\midrule\renglones
+    Compilador & 130 & Tokens, literales con signo, las 24 producciones LL(1), errores con línea y columna, expansión de \cod{*}, tipos.\\\hline
+    Fase 1 (6 suites) & 135 & Almacenamiento, FLOAT/BOOLEAN, pool concurrente.\\\hline
+    \cod{execution\_test} & 18 & Contra un oráculo independiente; 8 hilos × 25 consultas.\\\hline
+    \cod{network\_test} & 13 & Protocolo, desconexiones, 6 clientes en la misma tabla.\\\hline
+    \cod{run\_concurrency\_demo.sh} & 12 chequeos & Procesos reales: 6 \cod{db\_client} × 20 rondas, errores y clientes con \cod{SIGKILL}.\\\arrayrulecolor{tinta}\bottomrule
+  \end{tabularx}}
+  \par\vspace{3pt}
+  \begin{hoja}{14.1cm}\fontsize{9.4}{11}\selectfont
+    \raggedright\textbf{296 pruebas + 12 chequeos.} Motor y red bajo ThreadSanitizer y ASan/UBSan: \textbf{ningún reporte}.\\[2pt]
+    {\ttfamily\fontsize{8}{9.6}\selectfont ctest --test-dir build -j \ \textcolor{tintasuave}{→ 100\% tests passed out of 296}\\ ./scripts/run\_concurrency\_demo.sh build 5599 \ \textcolor{tintasuave}{→ TODAS LAS PRUEBAS PASARON}}
+  \end{hoja}
+\end{frame}
+
+\etapas{red}
+
+\bloque{7}\etapas{red}
+\begin{frame}{Seis clientes, tres SIGKILL}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \pestanita{salida real · ev\_demo.txt}\par\vspace{-1pt}
+      \begin{hoja}{7.9cm}\lstinputlisting[style=consola,basicstyle=\ttfamily\fontsize{5.3}{5.75}\selectfont]{\ev/ev_demo.txt}\end{hoja}
+    \column{0.40\textwidth}
+      \begin{itemize}\setlength{\itemsep}{4pt}\fontsize{9.8}{11.8}\selectfont
+        \item Cada consulta corre sola y fija la referencia; luego 6 clientes × 20 rondas se comparan con ella, sin tramas cruzadas.
+        \item Se matan 3 clientes con \cod{SIGKILL} a mitad de una consulta pesada: el servidor sigue y atiende a uno nuevo.
+      \end{itemize}
+      \vspace{6pt}
+      \tikz\node[resultado=guia3,text width=5.0cm]{131 conexiones = 131 liberadas\\TODAS LAS PRUEBAS PASARON};
+  \end{columns}
+\end{frame}
+
+% ================================================================== BLOQUE 8 · CIERRE (Quispe)
+
+\bloque{8}\etapas{}
+\begin{frame}{Requisitos del enunciado, cumplidos}
+  \anclabloque{8}%
+  \relax{\fontsize{9.4}{11.2}\selectfont\renglones
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.4cm}Y@{}}
+    \multicolumn{1}{@{}l}{\rotulo{Requisito funcional (§4.1)}} & \multicolumn{1}{l@{}}{\rotulo{Lo que se acaba de ver}}\\\arrayrulecolor{tinta}\midrule\renglones
+    1. Los cinco módulos integrados & Una librería de CMake por carpeta, compilada en vivo\\\hline
+    2. Tablas con al menos 1\,000 registros & 2\,000, 1\,000 y 5\,000 en \cod{data/*.tbl}\\\hline
+    3. 5 o más clientes sin carreras ni interbloqueos & Prueba 6.4 y 6 × 20 rondas; ThreadSanitizer sin reportes\\\hline
+    4. Tabla, total de filas y tiempo en cada cliente & Cada respuesta de \cod{db\_client}\\\hline
+    5. Fallos aislados por sesión & Errores y Ctrl+C en vivo; 131 conexiones = 131 liberadas\\\arrayrulecolor{tinta}\bottomrule
+  \end{tabularx}}
+  \par\vspace{6pt}
+  {\fontsize{9.4}{11.2}\selectfont La tabla de la §12 del informe lo relaciona punto por punto, junto con los entregables y la rúbrica. En T1, Ctrl+C: \cod{deteniendo: N conexiones, X consultas correctas, Y con error}.}
+\end{frame}
+
+\bloque{8}\etapas{}
+\begin{frame}{Limitaciones, dichas con franqueza}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \rotulo{Lo que no hace}\par\vspace{3pt}
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item Solo \cod{SELECT} de una tabla: sin \cod{JOIN}, \cod{GROUP BY}, \cod{ORDER BY}, \cod{NULL} ni agregados.
+        \item La gramática de la Práctica 5 no admite paréntesis en el WHERE.
+        \item El índice cubre igualdad sobre PK INT; los rangos usan barrido (el B+ Tree de la Fase 1 no expone rangos).
+        \item El resultado se arma completo en memoria antes de enviarse.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \rotulo{Siguiente paso natural}\par\vspace{3pt}
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item Enviar el resultado por lotes y paginarlo.
+        \item Recorrido por rango en las hojas del B+ Tree.
+        \item Un \emph{thread pool} en lugar de un hilo por cliente para cargas muy grandes.
+        \item Esquema administrable: hoy añadir una tabla exige editar \cod{esquema.csv} y generar el archivo.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+% ================================================================== CIERRE
+{\setbeamertemplate{headline}{}\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[roble] (current page.south west) rectangle (current page.north east);
+  \foreach \y in {0.6,1.9,3.3,4.4,5.8,7.1,8.4}
+    \draw[robleclaro,line width=2.4pt] ([yshift=\y cm]current page.south west) .. controls +(5,0.12) and +(-5,-0.1) .. ([yshift=\y cm+0.05cm]current page.south east);
+  \coordinate (fa) at ([xshift=2.6cm,yshift=1.3cm]current page.south west);
+  \coordinate (fb) at ([xshift=-2.6cm,yshift=-1.3cm]current page.north east);
+  \fill[ficha,rounded corners=2pt,drop shadow={opacity=.35,shadow xshift=1.2pt,shadow yshift=-1.8pt}] (fa) rectangle (fb);
+  \draw[filete,line width=1.1pt] ([xshift=0.25cm,yshift=-1.05cm]fa |- fb) -- ([xshift=-0.25cm,yshift=-1.05cm]fb);
+  \foreach \k in {1,...,6}
+    \draw[renglon,line width=.35pt] ([xshift=0.25cm,yshift=-1.05cm-\k*0.66cm]fa |- fb) -- ([xshift=-0.25cm,yshift=-1.05cm-\k*0.66cm]fb);
+  \fill[roble] ($(fa)!0.5!(fa -| fb)+(0,0.4)$) circle (0.17);
+  \node[anchor=north west,font=\typefont\fontsize{10}{12}\selectfont,text=tinta] at ([xshift=0.35cm,yshift=-0.3cm]fa |- fb) {SGDB · fin};
+  \node[anchor=base west,font=\bfseries\fontsize{26}{28}\selectfont,text=tinta] at ([xshift=3.0cm,yshift=-0.8cm]fa |- fb) {Preguntas};
+  \node[anchor=base west,text width=10cm,align=left,font=\fontsize{11}{18.78}\selectfont,text=tinta,inner sep=0pt] at ([xshift=0.35cm,yshift=-1.66cm]fa |- fb)
+    {Repositorio: \cod{github.com/AngeloQs2004/SGDB}\\
+     Reproducir todo: \cod{./scripts/verificar\_desde\_cero.sh}\\
+     Informe: \cod{docs/informe\_final/informe\_final.pdf}\\
+     {\color{tintasuave}Condori Pallardel · Gama Llicahua · Quispe Suarez}};
+\end{tikzpicture}
+\end{frame}}
+
+% ================================================================== APÉNDICE
+
+\bloque{0}\etapas{parser}
+\begin{frame}{Apéndice A · Tabla de análisis M}
+  \relax{\fontsize{7.6}{8.7}\selectfont\renglones
+  \begin{tabular}{@{}>{\ttfamily}l*{11}{c}@{}}
+    A \textbackslash{} a & \cod{SELECT} & \cod{FROM} & \cod{WHERE} & \cod{AND} & \cod{OR} & \cod{*} & \cod{,} & \cod{;} & L & R & \$\\\arrayrulecolor{tinta}\midrule\renglones
+    Query & 1 &&&&&&&&&&\\\hline
+    SelList &&&&&& 2 &&& 3 (id) &&\\\hline
+    ColRest && 5 &&&&& 4 &&&&\\\hline
+    WhereOpt &&& 6 &&&&& 7 &&&\\\hline
+    Cond &&&&&&&&& 8 &&\\\hline
+    CondRest &&&&& 9 &&& 10 &&&\\\hline
+    AndExpr &&&&&&&&& 11 &&\\\hline
+    AndRest &&&& 12 & 13 &&& 13 &&&\\\hline
+    Comp &&&&&&&&& 14 &&\\\hline
+    Operand &&&&&&&&& 15--18 &&\\\hline
+    RelOp &&&&&&&&&& 19--24 &\\\arrayrulecolor{tinta}\bottomrule
+  \end{tabular}}
+  \par\vspace{6pt}
+  {\fontsize{8.6}{10}\selectfont\color{tintasuave} Celda vacía = error sintáctico. L = id, int, dec, str; R = los 6 operadores.}
+\end{frame}
+
+\etapas{semantico}
+
+\etapas{red}
+
+\etapas{}
+
+\bloque{0}\etapas{}
+\begin{frame}{Apéndice E · Plan de contingencia}
+  \relax{\fontsize{8.4}{9.8}\selectfont\renglones
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.6cm}Y@{}}
+    \rotulo{Problema} & \rotulo{Qué hacer}\\\arrayrulecolor{tinta}\midrule\renglones
+    \cod{bind: Address already in use} & Usar otro puerto en servidor y clientes: \cod{-p 5433}.\\\hline
+    No hay internet para clonar & Copiar la carpeta del USB y compilar desde cero ahí (\cod{rm -rf build} antes).\\\hline
+    Falta GoogleTest & Compilar con \cod{-DMINIDB\_BUILD\_TESTS=OFF}; en el bloque 7 mostrar solo \cod{run\_concurrency\_demo.sh}.\\\hline
+    Falta un archivo de datos & Ejecutar desde la raíz del repositorio; si sigue, \cod{./build/db\_populate --force}.\\\hline
+    Un cliente se queda esperando & La sentencia debe terminar en \cod{;}. Si no responde, Ctrl+C en ese cliente: el servidor sigue.\\\hline
+    La compilación tarda demasiado & Explicar la arquitectura mientras termina; último recurso: \cod{\textasciitilde/respaldo\_SGDB}, dicho con transparencia.\\\hline
+    Un resultado no coincide & No improvisar: decir que se revisará y seguir con la siguiente prueba.\\\arrayrulecolor{tinta}\bottomrule
+  \end{tabularx}}
+\end{frame}
+
+\bloque{0}\etapas{}
+\begin{frame}{Apéndice F · Hoja de consultas}
+  \begin{hoja}{14.1cm}\ttfamily\fontsize{6.6}{7.75}\selectfont
+    \textcolor{tintasuave}{\# Bloque 3 · lexer, parser y errores}\\
+    SELECT nombre @ FROM estudiantes; \ \ \ SELECT nombre FROM estudiantes WHERE;\\
+    \textcolor{tintasuave}{\# Bloque 4 · AST, proyección, filtros, 0 filas, errores semánticos}\\
+    ./build/sql\_semantic -e "SELECT * FROM estudiantes WHERE edad >= 18 AND nota > 15;"\\
+    SELECT id, nombre, edad, nota FROM estudiantes WHERE id <= 4; \hfill \textcolor{tintasuave}{4 filas}\\
+    SELECT * FROM cursos WHERE creditos = 6 AND obligatorio = TRUE; \hfill \textcolor{tintasuave}{65 filas}\\
+    SELECT nombre, nota FROM estudiantes WHERE nota >= 19.5 AND activo = TRUE; \hfill \textcolor{tintasuave}{49 filas}\\
+    SELECT id, curso\_codigo, nota\_final FROM matriculas WHERE semestre = '2025-1' AND aprobado = FALSE OR nota\_final >= 19.9; \hfill \textcolor{tintasuave}{464}\\
+    SELECT * FROM estudiantes WHERE edad > 100; \hfill \textcolor{tintasuave}{0 filas}\\
+    SELECT zzz FROM estudiantes; \ \ SELECT nombre FROM profesores; \ \ SELECT id FROM estudiantes WHERE nombre > 100;\\
+    \textcolor{tintasuave}{\# Bloque 5 · índice contra barrido}\\
+    .tables \ \ SELECT id, estudiante\_id FROM matriculas WHERE id = 4321; \ \ \ldots{} WHERE id = 4321 OR id = 0;\\
+    \textcolor{tintasuave}{\# Bloque 6 · concurrencia, errores y Ctrl+C}\\
+    SELECT * FROM estudiantes WHERE id = 1500; \hfill \textcolor{tintasuave}{1 fila, Carlos Zegarra Ramos}\\
+    SELEC nombre FROM estudiantes; \ \ SELECT * FROM matriculas; \textcolor{tintasuave}{(luego Ctrl+C en C5)}\\
+    SELECT nombre, carrera FROM estudiantes WHERE carrera = 'Medicina' AND edad < 20; \hfill \textcolor{tintasuave}{40 filas}\\
+    \textcolor{tintasuave}{\# Bloque 7 · pruebas}\\
+    ctest --test-dir build -j \ \ \ ./scripts/run\_concurrency\_demo.sh build 5599
+  \end{hoja}
+\end{frame}
+
+
+\end{document}

@@ -12,10 +12,11 @@
 namespace minidb::semantic {
 
 struct BuildResult {
-    std::unique_ptr<SelectStmtNode> ast;
+    std::unique_ptr<SelectStmtNode> ast;     // la sentencia era un SELECT
+    std::unique_ptr<InsertStmtNode> insert;  // la sentencia era un INSERT
     std::string error;  // vacio si la construccion fue correcta
 
-    [[nodiscard]] bool Ok() const { return ast != nullptr && error.empty(); }
+    [[nodiscard]] bool Ok() const { return (ast != nullptr || insert != nullptr) && error.empty(); }
 };
 
 // Esquema de Traduccion Dirigida por la Sintaxis (SDT) de la Practica 6.
@@ -40,7 +41,9 @@ public:
 
 private:
     // Un procedimiento por no terminal de GRAMATICA.md.
-    std::unique_ptr<SelectStmtNode> Query();                                  // R1
+    void Query(BuildResult& out);                                             // R1, R25
+    std::unique_ptr<SelectStmtNode> Select();                                 // R1
+    std::unique_ptr<InsertStmtNode> Insert();                                 // R25-R27
     void SelList(SelectStmtNode& stmt);                                       // R2, R3
     void ColRest(std::vector<std::unique_ptr<ExprNode>>& list);               // R4, R5
     std::unique_ptr<ExprNode> WhereOpt();                                     // R6, R7

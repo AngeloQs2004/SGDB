@@ -1,6 +1,6 @@
 # SGDB — Motor SQL en disco y servidor concurrente TCP
 
-Servidor de base de datos relacional de solo lectura (`SELECT`) escrito en **C++20**.
+Servidor de base de datos relacional (`SELECT` e `INSERT`) escrito en **C++20**.
 Integra de extremo a extremo un compilador de consultas (lexer, parser LL(1) y
 analizador semántico) con un motor de almacenamiento en disco (páginas, buffer pool,
 B+ Tree) y lo expone a múltiples clientes simultáneos mediante **sockets TCP y
@@ -140,6 +140,7 @@ ERROR SEMANTICO
 
 ```
 SELECT ( * | col [, col ...] ) FROM tabla [ WHERE condición ] ;
+INSERT INTO tabla VALUES ( valor [, valor ...] ) ;
 ```
 
 - Comparaciones: `=  <>  <  >  <=  >=`
@@ -147,6 +148,31 @@ SELECT ( * | col [, col ...] ) FROM tabla [ WHERE condición ] ;
 - Tipos: `INT`, `FLOAT`, `VARCHAR(n)`, `BOOLEAN` (con promoción `INT → FLOAT`)
 - Operandos: columnas y literales entero, decimal (ambos con signo: `-5`, `-3.2`),
   cadena (`'...'`) y `TRUE`/`FALSE`
+
+### INSERT
+
+Se da un literal por columna, en el orden del catálogo. El analizador semántico
+comprueba que la tabla exista (SEM-01), que la cantidad de valores sea igual a la de
+columnas (SEM-09), que cada valor sea un literal (SEM-10) del tipo de su columna
+(SEM-04, con promoción `INT → FLOAT`) y que el texto quepa en su `VARCHAR(n)`
+(SEM-07). La clave primaria duplicada depende de los datos, así que la detecta el
+ejecutor (`ERROR EJECUCION`). La fila se escribe a disco en el momento y sobrevive a
+un reinicio del servidor.
+
+```
+minidb> INSERT INTO estudiantes VALUES (2001, 'Angel Quispe', 21, 17.5, TRUE, 'Ciencia de la Computación');
++------------------+
+| filas_insertadas |
++------------------+
+|                1 |
++------------------+
+```
+
+Prueba con dos clientes: uno inserta y otro, conectado después, lee lo insertado.
+
+```bash
+./scripts/demo_insert.sh
+```
 
 La gramática LL(1) completa, con FIRST/FOLLOW, está en
 [`parser_ll1/docs/GRAMATICA.md`](parser_ll1/docs/GRAMATICA.md).
@@ -190,12 +216,17 @@ columnas, orden y tipos) y detiene el servidor si no es así.
 
 ## Concurrencia y sincronización
 
-Las consultas son de solo lectura, pero el buffer pool tiene estado mutable. Se usan
-tres niveles, de afuera hacia adentro:
+Se usan tres niveles, de afuera hacia adentro:
 
-1. **`std::shared_mutex` por tabla**: cada consulta lo toma en modo compartido
+1. **`std::shared_mutex` por tabla**: cada `SELECT` lo toma en modo compartido
    durante su barrido; los lectores avanzan en paralelo y tablas distintas no
-   compiten.
+   compiten. Cada `INSERT` lo toma en modo **exclusivo** (`TableStore::Insert`):
+   espera a que terminen los barridos en curso y bloquea a los nuevos hasta acabar.
+   Es necesario porque insertar son varios pasos (buscar página con espacio,
+   escribir la ranura, quizá encadenar una página nueva, dividir nodos del B+ Tree,
+   actualizar el contador del catálogo) que el mutex del pool no protege. Además,
+   comprobar que la clave primaria no existe e insertarla tienen que ser un solo
+   paso, o dos clientes con la misma clave pasarían ambos la comprobación.
 2. **`std::mutex` en el `BufferPoolManager`**: protege la contabilidad del pool y el
    acceso al `DiskManager`. Ningún hilo comparte un puntero de archivo.
 3. **Pin count + `PageGuard` (RAII)**: una página fijada no puede ser víctima del
@@ -279,6 +310,10 @@ cmake --build build-tsan -j
 
 - Solo `SELECT` sobre **una tabla** (sin `JOIN`, `GROUP BY`, `ORDER BY`, `NULL` ni
   agregados).
+- `INSERT` de una fila con todas las columnas (sin lista de columnas ni `NULL`); no
+  hay `UPDATE` ni `DELETE`.
+- La clave primaria `VARCHAR` (tabla `cursos`) no tiene índice: su unicidad se
+  comprueba con un barrido O(n).
 - La gramática **no admite paréntesis** en el `WHERE`.
 - El índice B+ Tree se usa solo para **igualdad** sobre clave primaria `INT`; los
   rangos usan barrido secuencial.

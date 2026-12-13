@@ -9,6 +9,7 @@ void BinaryExprNode::Accept(AstVisitor& visitor) { visitor.Visit(*this); }
 void CastNode::Accept(AstVisitor& visitor) { visitor.Visit(*this); }
 void TableRefNode::Accept(AstVisitor& visitor) { visitor.Visit(*this); }
 void SelectStmtNode::Accept(AstVisitor& visitor) { visitor.Visit(*this); }
+void InsertStmtNode::Accept(AstVisitor& visitor) { visitor.Visit(*this); }
 
 std::string_view ToString(BinaryOp op) {
     switch (op) {
