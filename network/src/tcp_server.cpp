@@ -57,7 +57,7 @@ namespace {
 
 }  // namespace
 
-TcpServer::TcpServer(ServerConfig config, const semantic::CatalogManager& catalog,
+TcpServer::TcpServer(ServerConfig config, semantic::CatalogManager& catalog,
                      exec::StorageEngine& storage)
     : config_(std::move(config)), catalog_(catalog), storage_(storage) {}
 
@@ -248,6 +248,7 @@ std::string TcpServer::HandleRequest(const std::string& request, bool& close_aft
         reply.table.column_names = {"tabla", "registros", "archivo", "indice"};
         reply.table.column_types = {"VARCHAR", "INT", "VARCHAR", "VARCHAR"};
         reply.table.access_path = "catalog";
+        const auto schema = storage_.LockSchemaShared();  // un CREATE TABLE puede estar agregando una
         for (const exec::TableStore* t : storage_.Tables()) {
             const auto lock = t->LockShared();  // un INSERT puede estar cambiando el contador
             reply.table.rows.push_back({t->Name(), std::to_string(t->RecordCount()), t->Info().storage,
@@ -257,7 +258,25 @@ std::string TcpServer::HandleRequest(const std::string& request, bool& close_aft
         return EncodeReply(reply);
     }
 
+    // Lock del esquema en modo compartido durante el análisis y la ejecución: el
+    // AST apunta a la TableInfo del catálogo, que un CREATE TABLE podría cambiar.
+    std::shared_lock schema = storage_.LockSchemaShared();
     semantic::PipelineResult pipeline = semantic::RunPipeline(sql, catalog_);
+    if (pipeline.Ok() && pipeline.IsCreate()) {
+        // CREATE TABLE cambia el catálogo: suelta el modo compartido y toma el
+        // exclusivo. Entre ambos otro cliente pudo crear la misma tabla, así que se
+        // vuelve a analizar ya con el lock exclusivo (y nadie más puede crearla).
+        schema.unlock();
+        const auto exclusive = storage_.LockSchemaExclusive();
+        pipeline = semantic::RunPipeline(sql, catalog_);
+        if (pipeline.Ok()) {
+            exec::QueryExecutor executor(storage_, config_.use_indexes);
+            exec::ResultSet result = executor.Execute(*pipeline.create, catalog_);
+            ++ok_;
+            Log("  ok tabla creada (" + result.access_path + "): " + OneLine(sql));
+            return EncodeReply(ToWire(result));
+        }
+    }
     if (!pipeline.Ok()) {
         ++failed_;
         std::string message;

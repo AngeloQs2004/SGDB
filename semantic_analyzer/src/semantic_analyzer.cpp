@@ -20,6 +20,9 @@ std::string_view Code(SemanticErrorKind kind) {
         case SemanticErrorKind::kNonBooleanWhere:   return "SEM-08";
         case SemanticErrorKind::kValueCount:        return "SEM-09";
         case SemanticErrorKind::kNonLiteralValue:   return "SEM-10";
+        case SemanticErrorKind::kTableExists:       return "SEM-11";
+        case SemanticErrorKind::kInvalidDefinition: return "SEM-12";
+        case SemanticErrorKind::kPrimaryKey:        return "SEM-13";
     }
     return "SEM-??";
 }
@@ -36,6 +39,9 @@ std::string_view Title(SemanticErrorKind kind) {
         case SemanticErrorKind::kNonBooleanWhere:   return "condicion no booleana";
         case SemanticErrorKind::kValueCount:        return "cantidad de valores incorrecta";
         case SemanticErrorKind::kNonLiteralValue:   return "valor no literal";
+        case SemanticErrorKind::kTableExists:       return "tabla ya existente";
+        case SemanticErrorKind::kInvalidDefinition: return "definicion invalida";
+        case SemanticErrorKind::kPrimaryKey:        return "clave primaria invalida";
     }
     return "error semantico";
 }
@@ -59,6 +65,14 @@ SemanticAnalyzer::SemanticAnalyzer(const CatalogManager& catalog, DuplicatePolic
     : catalog_(catalog), policy_(policy) {}
 
 SemanticResult SemanticAnalyzer::Analyze(SelectStmtNode& stmt) {
+    result_ = SemanticResult{};
+    scope_ = nullptr;
+    scope_failed_ = false;
+    stmt.Accept(*this);
+    return std::move(result_);
+}
+
+SemanticResult SemanticAnalyzer::Analyze(CreateTableStmtNode& stmt) {
     result_ = SemanticResult{};
     scope_ = nullptr;
     scope_failed_ = false;
@@ -136,6 +150,110 @@ void SemanticAnalyzer::Visit(InsertStmtNode& node) {
     for (std::size_t i = 0; i < values.size(); ++i) {
         CheckInsertValue(values[i], columns[i]);
     }
+}
+
+// CREATE TABLE: nombre de tabla -> columnas (nombre, tipo, duplicados) -> PK.
+void SemanticAnalyzer::Visit(CreateTableStmtNode& node) {
+    if (catalog_.FindTable(node.Name()) != nullptr) {
+        Report(SemanticErrorKind::kTableExists, node.Name(),
+               "la tabla '" + node.Name() + "' ya existe en el catalogo", node.NamePos());
+    }
+    if (node.Name().size() > kCatalogMaxNameLength) {
+        Report(SemanticErrorKind::kInvalidDefinition, node.Name(),
+               "el nombre de tabla '" + node.Name() + "' supera los " +
+                   std::to_string(kCatalogMaxNameLength) + " caracteres",
+               node.NamePos());
+    }
+
+    auto& columns = node.Columns();
+    if (columns.size() > kCatalogMaxColumns) {
+        Report(SemanticErrorKind::kInvalidDefinition, node.Name(),
+               "la tabla declara " + std::to_string(columns.size()) +
+                   " columnas y el maximo es " + std::to_string(kCatalogMaxColumns),
+               node.NamePos());
+    }
+
+    std::unordered_map<std::string, const ColumnDefinition*> seen;  // nombre en minusculas
+    for (ColumnDefinition& column : columns) {
+        const std::string key = ToLower(column.name);
+        if (key == "true" || key == "false") {
+            Report(SemanticErrorKind::kInvalidDefinition, column.name,
+                   "'" + column.name + "' es un literal booleano y no puede nombrar una columna",
+                   column.pos);
+        } else if (column.name.size() > kCatalogMaxNameLength) {
+            Report(SemanticErrorKind::kInvalidDefinition, column.name,
+                   "el nombre de columna '" + column.name + "' supera los " +
+                       std::to_string(kCatalogMaxNameLength) + " caracteres",
+                   column.pos);
+        }
+        const auto [it, inserted] = seen.emplace(key, &column);
+        if (!inserted) {
+            const SourcePos first = it->second->pos;
+            Report(SemanticErrorKind::kDuplicateColumn, column.name,
+                   "la columna '" + column.name + "' ya fue declarada en " +
+                       std::to_string(first.line) + ":" + std::to_string(first.column),
+                   column.pos);
+        }
+        CheckColumnType(column);
+    }
+
+    // Exactamente una PRIMARY KEY, de un tipo que el disco sabe indexar o comparar.
+    std::vector<const ColumnDefinition*> keys;
+    for (const ColumnDefinition& column : columns) {
+        if (column.primary_key) {
+            keys.push_back(&column);
+        }
+    }
+    if (keys.empty()) {
+        Report(SemanticErrorKind::kPrimaryKey, node.Name(),
+               "la tabla '" + node.Name() + "' debe declarar una columna PRIMARY KEY",
+               node.NamePos());
+    } else if (keys.size() > 1) {
+        Report(SemanticErrorKind::kPrimaryKey, keys[1]->name,
+               "solo se admite una PRIMARY KEY; '" + keys[0]->name + "' ya lo es",
+               keys[1]->pos);
+    } else {
+        const DataType t = keys[0]->type.type;
+        if (t == DataType::kFloat || t == DataType::kBoolean) {
+            Report(SemanticErrorKind::kPrimaryKey, keys[0]->name,
+                   "la PRIMARY KEY '" + keys[0]->name + "' es " + std::string(ToString(t)) +
+                       "; debe ser INT o VARCHAR(n)",
+                   keys[0]->pos);
+        }
+    }
+}
+
+// INT, FLOAT y BOOLEAN sin longitud; VARCHAR siempre con una longitud de 1 a 255.
+void SemanticAnalyzer::CheckColumnType(ColumnDefinition& column) {
+    const std::string upper = ToUpper(column.type_name);
+    const auto fail = [&](const std::string& message) {
+        Report(SemanticErrorKind::kInvalidDefinition, column.type_name, message, column.type_pos);
+    };
+    if (upper == "VARCHAR") {
+        if (!column.has_length) {
+            fail("la columna '" + column.name + "' es VARCHAR y le falta la longitud: VARCHAR(n)");
+            return;
+        }
+        if (column.length < 1 || column.length > static_cast<std::int64_t>(kCatalogMaxVarcharLength)) {
+            fail("VARCHAR(" + column.length_lexeme + ") en la columna '" + column.name +
+                 "': la longitud va de 1 a " + std::to_string(kCatalogMaxVarcharLength));
+            return;
+        }
+        column.type = TypeSpec{DataType::kVarchar, static_cast<std::size_t>(column.length)};
+        return;
+    }
+    const std::optional<TypeSpec> spec = ParseTypeSpec(column.type_name);
+    if (!spec.has_value()) {
+        fail("tipo desconocido '" + column.type_name + "' en la columna '" + column.name +
+             "' (use INT, FLOAT, VARCHAR(n) o BOOLEAN)");
+        return;
+    }
+    if (column.has_length) {
+        fail("el tipo " + std::string(ToString(spec->type)) + " de la columna '" + column.name +
+             "' no lleva longitud");
+        return;
+    }
+    column.type = *spec;
 }
 
 // El valor i va a la columna de ordinal i. Mismas reglas que una asignacion:

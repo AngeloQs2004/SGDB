@@ -79,6 +79,20 @@ const ColumnInfo& CatalogManager::AddColumn(const std::string& table, const std:
     return info.columns.back();
 }
 
+std::string CatalogManager::ToCsv(const TableInfo& table) {
+    std::string out = "TABLE," + table.name + "," + table.storage + "\n";
+    for (const ColumnInfo& column : table.columns) {
+        out += "COLUMN," + table.name + "," + column.name + "," + column.type.ToString();
+        if (column.primary_key) {
+            out += ",PK";
+        } else if (!column.nullable) {
+            out += ",NOT_NULL";
+        }
+        out += "\n";
+    }
+    return out;
+}
+
 const TableInfo* CatalogManager::FindTable(std::string_view name) const {
     const auto it = tables_.find(ToLower(name));
     return it == tables_.end() ? nullptr : &it->second;

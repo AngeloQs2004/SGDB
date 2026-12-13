@@ -27,6 +27,7 @@ class AstVisitor;
 //   AstNode
 //   ├── SelectStmtNode        SELECT <proyeccion> FROM <tabla> [WHERE <expr>]
 //   ├── InsertStmtNode        INSERT INTO <tabla> VALUES ( <literal>, ... )
+//   ├── CreateTableStmtNode   CREATE TABLE <tabla> ( <columna> <tipo> [...], ... )
 //   ├── TableRefNode          tabla del FROM (+ TableInfo resuelto)
 //   └── ExprNode              (decorado con DataType)
 //       ├── StarNode          '*' antes de la expansion
@@ -211,6 +212,41 @@ private:
     std::vector<std::unique_ptr<ExprNode>> values_;
 };
 
+// Una columna de CREATE TABLE tal como se escribio. `type` queda en kUnknown
+// hasta que el analizador semantico valida el nombre del tipo y la longitud.
+struct ColumnDefinition {
+    std::string name;
+    SourcePos pos;
+    std::string type_name;        // INT, FLOAT, VARCHAR, BOOLEAN (lo que se escribio)
+    SourcePos type_pos;
+    bool has_length = false;      // se escribio VARCHAR(n)
+    std::int64_t length = 0;      // n (INT64_MAX si no cabia)
+    std::string length_lexeme;
+    bool primary_key = false;
+    bool not_null = false;
+
+    TypeSpec type;                // decoracion semantica
+};
+
+// CREATE TABLE <tabla> ( <columna> <tipo> [PRIMARY KEY] [NOT NULL], ... );
+class CreateTableStmtNode final : public AstNode {
+public:
+    CreateTableStmtNode(std::string name, SourcePos pos, SourcePos name_pos)
+        : AstNode(pos), name_(std::move(name)), name_pos_(name_pos) {}
+    void Accept(AstVisitor& visitor) override;
+
+    [[nodiscard]] const std::string& Name() const { return name_; }
+    [[nodiscard]] SourcePos NamePos() const { return name_pos_; }
+
+    std::vector<ColumnDefinition>& Columns() { return columns_; }
+    [[nodiscard]] const std::vector<ColumnDefinition>& Columns() const { return columns_; }
+
+private:
+    std::string name_;
+    SourcePos name_pos_;
+    std::vector<ColumnDefinition> columns_;
+};
+
 // Patron Visitor: el analizador semantico y la impresora recorren el AST sin
 // que los nodos conozcan esas operaciones.
 class AstVisitor {
@@ -218,6 +254,7 @@ public:
     virtual ~AstVisitor() = default;
     virtual void Visit(SelectStmtNode& node) = 0;
     virtual void Visit(InsertStmtNode& node) = 0;
+    virtual void Visit(CreateTableStmtNode& node) = 0;
     virtual void Visit(TableRefNode& node) = 0;
     virtual void Visit(StarNode& node) = 0;
     virtual void Visit(ColumnNode& node) = 0;

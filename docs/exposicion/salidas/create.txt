@@ -1,0 +1,13 @@
+minidb> CREATE TABLE profesores (id INT PRIMARY KEY, nombre VARCHAR(40) NOT NULL, sueldo FLOAT);
+  +--------------+
+  | tabla_creada |
+  +--------------+
+  | profesores   |
+  +--------------+
+  (1 fila)  acceso: CreateTable(Heap+B+Tree)
+
+$ tail -4 esquema.csv
+  TABLE,profesores,data/profesores.tbl
+  COLUMN,profesores,id,INT,PK
+  COLUMN,profesores,nombre,VARCHAR(40),NOT_NULL
+  COLUMN,profesores,sueldo,FLOAT

@@ -22,10 +22,14 @@ enum class NonTerminal {
     kComp,
     kOperand,
     kRelOp,
-    kValRest,  // lista de valores del INSERT (R26, R27)
+    kValRest,     // lista de valores del INSERT (R26, R27)
+    kColDefRest,  // lista de columnas del CREATE TABLE (R29, R30)
+    kColDef,      // una columna: nombre tipo [(n)] [opciones] (R31)
+    kTypeArgs,    // longitud opcional de VARCHAR(n) (R32, R33)
+    kColOpts,     // PRIMARY KEY / NOT NULL (R34-R36)
 };
 
-inline constexpr std::size_t kNonTerminalCount = 12;
+inline constexpr std::size_t kNonTerminalCount = 16;
 inline constexpr std::size_t kTerminalCount = static_cast<std::size_t>(TokenType::kEndOfInput) + 1;
 
 [[nodiscard]] std::string_view ToString(NonTerminal nt);
@@ -50,7 +54,7 @@ struct Production {
 
 [[nodiscard]] std::string ToString(const Production& p);
 
-// Las 27 producciones de parser_ll1/docs/GRAMATICA.md; Productions()[i].id == i + 1.
+// Las 36 producciones de parser_ll1/docs/GRAMATICA.md; Productions()[i].id == i + 1.
 [[nodiscard]] const std::vector<Production>& Productions();
 [[nodiscard]] const Production& GetProduction(int id);
 

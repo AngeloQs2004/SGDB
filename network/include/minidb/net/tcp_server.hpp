@@ -48,7 +48,9 @@ struct ServerStats {
 /// (join) el aceptador.
 class TcpServer {
 public:
-    TcpServer(ServerConfig config, const semantic::CatalogManager& catalog,
+    /// `catalog` no es const: CREATE TABLE le agrega tablas (bajo el lock
+    /// exclusivo del esquema del StorageEngine).
+    TcpServer(ServerConfig config, semantic::CatalogManager& catalog,
               exec::StorageEngine& storage);
     ~TcpServer();
 
@@ -83,7 +85,7 @@ private:
     void Log(const std::string& line) const;
 
     ServerConfig config_;
-    const semantic::CatalogManager& catalog_;
+    semantic::CatalogManager& catalog_;
     exec::StorageEngine& storage_;
 
     Fd listener_;

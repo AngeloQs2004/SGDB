@@ -14,9 +14,15 @@ namespace minidb::semantic {
 struct BuildResult {
     std::unique_ptr<SelectStmtNode> ast;     // la sentencia era un SELECT
     std::unique_ptr<InsertStmtNode> insert;  // la sentencia era un INSERT
+    std::unique_ptr<CreateTableStmtNode> create;  // la sentencia era un CREATE TABLE
     std::string error;  // vacio si la construccion fue correcta
 
-    [[nodiscard]] bool Ok() const { return (ast != nullptr || insert != nullptr) && error.empty(); }
+    [[nodiscard]] AstNode* Root() const {
+        if (insert != nullptr) return insert.get();
+        if (create != nullptr) return create.get();
+        return ast.get();
+    }
+    [[nodiscard]] bool Ok() const { return Root() != nullptr && error.empty(); }
 };
 
 // Esquema de Traduccion Dirigida por la Sintaxis (SDT) de la Practica 6.
@@ -44,6 +50,8 @@ private:
     void Query(BuildResult& out);                                             // R1, R25
     std::unique_ptr<SelectStmtNode> Select();                                 // R1
     std::unique_ptr<InsertStmtNode> Insert();                                 // R25-R27
+    std::unique_ptr<CreateTableStmtNode> CreateTable();                       // R28-R30
+    ColumnDefinition ColDef();                                                // R31-R36
     void SelList(SelectStmtNode& stmt);                                       // R2, R3
     void ColRest(std::vector<std::unique_ptr<ExprNode>>& list);               // R4, R5
     std::unique_ptr<ExprNode> WhereOpt();                                     // R6, R7

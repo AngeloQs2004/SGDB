@@ -30,6 +30,10 @@ struct StorageOptions {
     std::chrono::milliseconds fetch_timeout{5000};
     /// Directorio contra el que se resuelven las rutas relativas del catálogo.
     std::filesystem::path root = ".";
+    /// Archivo CSV del catálogo. CREATE TABLE le agrega la tabla nueva para que
+    /// exista al reiniciar el servidor. Vacío: la tabla solo existe en memoria
+    /// hasta que el proceso termina (lo usan las pruebas).
+    std::filesystem::path catalog_file;
 };
 
 /// Todo lo necesario para leer una tabla física (un archivo de base de datos de
@@ -110,6 +114,12 @@ private:
 /// físico tenga realmente el formato que promete el catálogo (mismas columnas,
 /// mismo orden, mismos tipos), para que una discrepancia se informe al arrancar
 /// y no como basura en un resultado.
+///
+/// Lock del esquema (`schema_`, std::shared_mutex): protege el conjunto de tablas,
+/// es decir el CatalogManager y el mapa `tables_`. Toda sentencia lo toma en modo
+/// compartido mientras se analiza y se ejecuta, porque el AST guarda punteros a la
+/// TableInfo del catálogo. CREATE TABLE lo toma en modo exclusivo. Orden único de
+/// adquisición: esquema -> tabla -> mutex del buffer pool.
 class StorageEngine {
 public:
     StorageEngine(const semantic::CatalogManager& catalog, StorageOptions options = {});
@@ -121,9 +131,30 @@ public:
     [[nodiscard]] std::vector<const TableStore*> Tables() const;
     [[nodiscard]] const StorageOptions& Options() const { return options_; }
 
+    [[nodiscard]] std::shared_lock<std::shared_mutex> LockSchemaShared() const {
+        return std::shared_lock(schema_);
+    }
+    [[nodiscard]] std::unique_lock<std::shared_mutex> LockSchemaExclusive() const {
+        return std::unique_lock(schema_);
+    }
+
+    /// Crea una tabla vacía en disco y la registra. Quien llama tiene el lock
+    /// exclusivo del esquema. Pasos, en este orden para que un fallo no deje
+    /// rastros a medias:
+    ///   1. crea el archivo .tbl (cabecera, catálogo físico, primera página del
+    ///      heap y, si la PK es INT, un B+ Tree vacío) y lo escribe a disco;
+    ///   2. agrega la tabla al archivo CSV del catálogo (si hay uno);
+    ///   3. la registra en `catalog` y abre su TableStore.
+    /// Si 1 o 2 fallan se borra el archivo y se lanza la excepción.
+    void CreateTable(semantic::CatalogManager& catalog, const semantic::TableInfo& definition);
+
 private:
+    [[nodiscard]] std::filesystem::path PathOf(const semantic::TableInfo& table) const;
+    void AppendToCatalogFile(const semantic::TableInfo& definition) const;
+
     StorageOptions options_;
     std::unordered_map<std::string, std::unique_ptr<TableStore>> tables_;  // clave: nombre en minúsculas
+    mutable std::shared_mutex schema_;
 };
 
 /// Barrido secuencial con su propio cursor.

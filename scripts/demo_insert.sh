@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Demo de INSERT con dos clientes: un primer cliente se conecta al servidor e
-# inserta un registro; después un segundo cliente, con otra conexión, ejecuta un
-# SELECT y ve el registro que insertó el primero. Al final se reinicia el servidor
-# para mostrar que la fila quedó escrita en disco.
+# Demo de INSERT y CREATE TABLE con dos clientes: un primer cliente se conecta al
+# servidor e inserta un registro; después un segundo cliente, con otra conexión,
+# ejecuta un SELECT y ve el registro que insertó el primero. Luego se crea una
+# tabla nueva desde SQL y al final se reinicia el servidor para mostrar que la
+# fila y la tabla quedaron escritas en disco.
 #
-# Trabaja sobre una copia de data/ en una carpeta temporal: los .tbl del
-# repositorio no se modifican.
+# Trabaja sobre una copia de data/ y del catálogo en una carpeta temporal: los
+# .tbl y el esquema.csv del repositorio no se modifican.
 #
 # Uso (desde la raíz del repositorio):
 #   ./scripts/demo_insert.sh [--puerto N] [--build DIR] [--sin-pausa]
@@ -22,7 +23,7 @@ while [ $# -gt 0 ]; do
     --puerto) PUERTO="$2"; shift 2 ;;
     --build) BUILD="$2"; shift 2 ;;
     --sin-pausa) PAUSA=0; shift ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "opción desconocida: $1" >&2; exit 2 ;;
   esac
 done
@@ -56,13 +57,14 @@ trap limpiar EXIT
 trap 'exit 130' INT TERM
 
 cp -r data "$RAIZ/data"
+cp semantic_analyzer/catalog/esquema.csv "$RAIZ/esquema.csv"  # CREATE TABLE escribe aquí
 
 levantar() {
   if (exec 3<>"/dev/tcp/127.0.0.1/$PUERTO") 2>/dev/null; then
     echo "${C_ERR}el puerto $PUERTO ya está en uso: usa --puerto${C_0}"; exit 1
   fi
-  echo "${C_CMD}\$ $BUILD/db_server -d <copia de data> -p $PUERTO &${C_0}"
-  "$BUILD/db_server" -d "$RAIZ" -p "$PUERTO" >"$LOG" 2>&1 &
+  echo "${C_CMD}\$ $BUILD/db_server -c <copia del catálogo> -d <copia de data> -p $PUERTO &${C_0}"
+  "$BUILD/db_server" -c "$RAIZ/esquema.csv" -d "$RAIZ" -p "$PUERTO" >"$LOG" 2>&1 &
   PID_SERVIDOR=$!
   for _ in $(seq 1 50); do
     grep -q "Ctrl+C para detener" "$LOG" 2>/dev/null && break
@@ -131,10 +133,23 @@ cliente "otro cliente" "INSERT INTO estudiantes VALUES (2002, 'Pedro');"
 pausa
 
 # ------------------------------------------------------------------ 6
-titulo "Reiniciar el servidor: la fila quedó en disco"
+titulo "Crear una tabla nueva desde SQL"
+cliente "un cliente" "CREATE TABLE profesores (id INT PRIMARY KEY, nombre VARCHAR(40) NOT NULL, sueldo FLOAT);"
+cliente "otro cliente" "INSERT INTO profesores VALUES (1, 'Ana Torres', 3500.5);"
+cliente "otro cliente" "CREATE TABLE profesores (id INT PRIMARY KEY);"
+ls -l "$RAIZ/data/profesores.tbl" | awk '{printf "  %s: %d bytes = %d páginas de 4096\n", "profesores.tbl", $5, $5/4096}'
+nota "5 páginas: cabecera, catálogo, primera página del heap, cabecera del B+ Tree y su hoja raíz vacía"
+echo "${C_CMD}\$ tail -4 esquema.csv${C_0}"
+tail -4 "$RAIZ/esquema.csv" | sed 's/^/  /'
+nota "la tabla se agregó al catálogo: existirá al reiniciar"
+pausa
+
+# ------------------------------------------------------------------ 7
+titulo "Reiniciar el servidor: la fila y la tabla quedaron en disco"
 apagar
 levantar
 cliente "cliente nuevo" "$CONSULTA" "$RAIZ/tras_reinicio"
+cliente "cliente nuevo" "SELECT * FROM profesores;"
 apagar
 echo
 if diff -q "$RAIZ/visto" "$RAIZ/tras_reinicio" >/dev/null; then
@@ -143,4 +158,4 @@ else
   echo "${C_ERR}  ✘ el resultado cambió tras el reinicio:${C_0}"; diff "$RAIZ/visto" "$RAIZ/tras_reinicio"
 fi
 echo
-echo "${C_OK}Demo de INSERT terminada.${C_0}"
+echo "${C_OK}Demo de INSERT y CREATE TABLE terminada.${C_0}"

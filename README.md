@@ -1,6 +1,6 @@
 # SGDB — Motor SQL en disco y servidor concurrente TCP
 
-Servidor de base de datos relacional (`SELECT` e `INSERT`) escrito en **C++20**.
+Servidor de base de datos relacional (`CREATE TABLE`, `INSERT` y `SELECT`) escrito en **C++20**.
 Integra de extremo a extremo un compilador de consultas (lexer, parser LL(1) y
 analizador semántico) con un motor de almacenamiento en disco (páginas, buffer pool,
 B+ Tree) y lo expone a múltiples clientes simultáneos mediante **sockets TCP y
@@ -141,6 +141,7 @@ ERROR SEMANTICO
 ```
 SELECT ( * | col [, col ...] ) FROM tabla [ WHERE condición ] ;
 INSERT INTO tabla VALUES ( valor [, valor ...] ) ;
+CREATE TABLE tabla ( col TIPO [PRIMARY KEY] [NOT NULL] [, ...] ) ;
 ```
 
 - Comparaciones: `=  <>  <  >  <=  >=`
@@ -173,6 +174,32 @@ Prueba con dos clientes: uno inserta y otro, conectado después, lee lo insertad
 ```bash
 ./scripts/demo_insert.sh
 ```
+
+### CREATE TABLE
+
+```
+minidb> CREATE TABLE profesores (id INT PRIMARY KEY, nombre VARCHAR(40) NOT NULL, sueldo FLOAT, activo BOOLEAN);
++--------------+
+| tabla_creada |
++--------------+
+| profesores   |
++--------------+
+```
+
+Reglas (analizador semántico): la tabla no existe (SEM-11); de 1 a 8 columnas con
+nombres distintos de hasta 32 caracteres; tipos `INT`, `FLOAT`, `BOOLEAN` o
+`VARCHAR(1..255)` (SEM-12); exactamente una `PRIMARY KEY`, de tipo `INT` o `VARCHAR`
+(SEM-13).
+
+El servidor crea `data/<tabla>.tbl` con las mismas funciones que `db_populate`
+(`TableHeap::CreateFirstPage`, `BPlusTree::Create` si la PK es `INT`,
+`Catalog::CreateTable`), agrega la tabla al archivo del catálogo (`-c`, por defecto
+`semantic_analyzer/catalog/esquema.csv`) y la deja lista para `INSERT` y `SELECT`. Al
+reiniciar, la tabla y sus filas siguen ahí.
+
+> `CREATE TABLE` **modifica el archivo del catálogo**. Para probar sin tocar el
+> repositorio, copia el catálogo y `data/` a otra carpeta y usa `-c` y `-d`, como
+> hace `scripts/demo_insert.sh`.
 
 La gramática LL(1) completa, con FIRST/FOLLOW, está en
 [`parser_ll1/docs/GRAMATICA.md`](parser_ll1/docs/GRAMATICA.md).
@@ -216,8 +243,13 @@ columnas, orden y tipos) y detiene el servidor si no es así.
 
 ## Concurrencia y sincronización
 
-Se usan tres niveles, de afuera hacia adentro:
+Se usan cuatro niveles, de afuera hacia adentro:
 
+0. **Lock del esquema** (`std::shared_mutex` en `StorageEngine`): protege el
+   catálogo y el conjunto de tablas. Cada sentencia lo toma en modo compartido
+   mientras se analiza y se ejecuta (el AST apunta a la `TableInfo` del catálogo).
+   `CREATE TABLE` lo toma en modo exclusivo y vuelve a analizar la sentencia antes de
+   crear: si dos clientes crean la misma tabla a la vez, solo uno lo logra.
 1. **`std::shared_mutex` por tabla**: cada `SELECT` lo toma en modo compartido
    durante su barrido; los lectores avanzan en paralelo y tablas distintas no
    compiten. Cada `INSERT` lo toma en modo **exclusivo** (`TableStore::Insert`):
@@ -233,7 +265,7 @@ Se usan tres niveles, de afuera hacia adentro:
    reemplazo LRU.
 
 Cada `TableScanner` tiene su propio cursor. El `ExpressionEvaluator` no tiene estado.
-Orden único de adquisición (lock de tabla → mutex del pool), por lo que no hay
+Orden único de adquisición (esquema → lock de tabla → mutex del pool), por lo que no hay
 interbloqueos; si el pool se agota, la espera es acotada (5 s) y se informa `ERROR`.
 
 **Aislamiento de fallos:** cada etapa del pipeline informa sus errores sin lanzar
@@ -311,7 +343,12 @@ cmake --build build-tsan -j
 - Solo `SELECT` sobre **una tabla** (sin `JOIN`, `GROUP BY`, `ORDER BY`, `NULL` ni
   agregados).
 - `INSERT` de una fila con todas las columnas (sin lista de columnas ni `NULL`); no
-  hay `UPDATE` ni `DELETE`.
+  hay `UPDATE`, `DELETE` ni `DROP TABLE`.
+- `CREATE TABLE` sin índices secundarios: solo la PK `INT` tiene B+ Tree.
+- Escritura a disco con `flush` del archivo, sin `fsync` ni WAL: sobrevive a un
+  reinicio o caída del servidor, no a un corte de energía del equipo.
+- `TableHeap::InsertRecord` recorre la cadena de páginas buscando espacio cuando la
+  última se llena; con millones de filas haría falta un mapa de espacio libre.
 - La clave primaria `VARCHAR` (tabla `cursos`) no tiene índice: su unicidad se
   comprueba con un barrido O(n).
 - La gramática **no admite paréntesis** en el `WHERE`.

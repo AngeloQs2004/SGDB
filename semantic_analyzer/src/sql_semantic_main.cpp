@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
     if (show_raw) {
         // Se reconstruye para mostrar el arbol tal como sale del SDT.
         const BuildResult raw = AstBuilder(r.lex.tokens, r.parse.derivation).Build();
-        std::printf("\nAST sin decorar:\n%s\n", PrintAst(raw.insert != nullptr ? static_cast<AstNode&>(*raw.insert) : *raw.ast, show_pos).c_str());
+        std::printf("\nAST sin decorar:\n%s\n", PrintAst(*raw.Root(), show_pos).c_str());
     }
 
     // [4] Semantico

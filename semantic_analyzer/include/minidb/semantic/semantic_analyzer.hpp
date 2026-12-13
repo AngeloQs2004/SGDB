@@ -22,6 +22,9 @@ enum class SemanticErrorKind {
     kNonBooleanWhere,     // SEM-08 la condicion del WHERE no es BOOLEAN
     kValueCount,          // SEM-09 INSERT con mas o menos valores que columnas
     kNonLiteralValue,     // SEM-10 INSERT con un valor que no es un literal
+    kTableExists,         // SEM-11 CREATE TABLE de una tabla que ya existe
+    kInvalidDefinition,   // SEM-12 CREATE TABLE con un tipo, nombre o tamano invalido
+    kPrimaryKey,          // SEM-13 CREATE TABLE sin una unica PRIMARY KEY INT o VARCHAR
 };
 
 [[nodiscard]] std::string_view Code(SemanticErrorKind kind);
@@ -75,9 +78,16 @@ public:
     // La clave primaria duplicada depende de los datos y la detecta el ejecutor.
     [[nodiscard]] SemanticResult Analyze(InsertStmtNode& stmt);
 
+    // CREATE TABLE: la tabla no existe, hay de 1 a 8 columnas con nombres
+    // validos y distintos, cada tipo es INT, FLOAT, BOOLEAN o VARCHAR(1..255) y
+    // hay exactamente una PRIMARY KEY de tipo INT o VARCHAR.
+    [[nodiscard]] SemanticResult Analyze(CreateTableStmtNode& stmt);
+
 private:
     void Visit(SelectStmtNode& node) override;
     void Visit(InsertStmtNode& node) override;
+    void Visit(CreateTableStmtNode& node) override;
+    void CheckColumnType(ColumnDefinition& column);
     void Visit(TableRefNode& node) override;
     void Visit(StarNode& node) override;
     void Visit(ColumnNode& node) override;

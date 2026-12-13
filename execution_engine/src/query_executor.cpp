@@ -92,6 +92,35 @@ using semantic::LiteralNode;
 
 }  // namespace
 
+ResultSet QueryExecutor::Execute(const semantic::CreateTableStmtNode& stmt,
+                                 semantic::CatalogManager& catalog) {
+    const auto started = std::chrono::steady_clock::now();
+
+    // La definición se arma en un catálogo aparte: AddColumn asigna ordinales y
+    // vuelve a comprobar nombres y tipos, y el catálogo real no se toca hasta que
+    // el archivo existe en disco.
+    semantic::CatalogManager scratch;
+    scratch.AddTable(stmt.Name(), "data/" + ToLower(stmt.Name()) + ".tbl");
+    bool int_pk = false;
+    for (const semantic::ColumnDefinition& column : stmt.Columns()) {
+        if (column.type.type == semantic::DataType::kUnknown) {
+            throw ExecError("El CREATE TABLE llegó al ejecutor sin tipos resueltos");
+        }
+        (void)scratch.AddColumn(stmt.Name(), column.name, column.type, column.primary_key,
+                                !column.not_null);
+        int_pk = int_pk || (column.primary_key && column.type.type == semantic::DataType::kInt);
+    }
+    storage_.CreateTable(catalog, *scratch.FindTable(stmt.Name()));
+
+    ResultSet result;
+    result.columns.push_back({"tabla_creada", semantic::DataType::kVarchar});
+    result.rows.push_back(Tuple{{semantic::LiteralValue{stmt.Name()}}});
+    result.access_path = int_pk ? "CreateTable(Heap+B+Tree)" : "CreateTable(Heap)";
+    result.elapsed_ms = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - started).count();
+    return result;
+}
+
 ResultSet QueryExecutor::Execute(const semantic::InsertStmtNode& stmt) {
     const auto started = std::chrono::steady_clock::now();
 

@@ -1,0 +1,10 @@
+minidb> INSERT INTO estudiantes VALUES (2001, 'Otro', 20, 15.0, FALSE, 'Civil');
+  ERROR EJECUCION
+  clave primaria duplicada: ya existe un registro con id = 2001 en la tabla 'estudiantes'
+minidb> INSERT INTO estudiantes VALUES (2002, 'Pedro', 'veinte', 15.0, FALSE, 'Civil');
+  ERROR SEMANTICO
+  [1:48] error SEM-04 tipos incompatibles: la columna 'edad' es INT y el valor 'veinte' es VARCHAR
+minidb> INSERT INTO estudiantes VALUES (2002, 'Pedro');
+  ERROR SEMANTICO
+  [1:13] error SEM-09 cantidad de valores incorrecta: la tabla 'estudiantes' tiene 6 columnas
+         y se dieron 2 valores

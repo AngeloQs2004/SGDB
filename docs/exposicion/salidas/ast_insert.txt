@@ -1,0 +1,12 @@
+AST decorado:
+InsertStmt [1:1]
+├── Into
+│   └── TableRef estudiantes -> estudiantes [1:13]
+└── Values (6 valores)
+    ├── Literal 2001 : INT [1:33]
+    ├── Literal 'Angel Quispe' : VARCHAR [1:39]
+    ├── Literal 21 : INT [1:55]
+    ├── Cast implicito INT -> FLOAT : FLOAT [1:59]
+    │   └── Literal 17 : INT [1:59]
+    ├── Literal TRUE : BOOLEAN [1:63]
+    └── Literal 'CC' : VARCHAR [1:69]

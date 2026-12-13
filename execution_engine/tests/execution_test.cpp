@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <fstream>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -528,6 +529,93 @@ TEST(InsertTest, SameKeyFromManyThreadsIsInsertedExactlyOnce) {
     EXPECT_EQ(ok.load(), 1);
     EXPECT_EQ(duplicates.load(), 7);
     EXPECT_EQ(RunOn(data, "SELECT id FROM estudiantes WHERE id = 20000;").rows.size(), 1U);
+}
+
+// ---------------------------------------------------------------------------
+// CREATE TABLE
+// ---------------------------------------------------------------------------
+
+ResultSet CreateOn(semantic::CatalogManager& catalog, StorageEngine& engine, const std::string& sql) {
+    semantic::PipelineResult pipeline = semantic::RunPipeline(sql, catalog);
+    if (!pipeline.Ok() || !pipeline.IsCreate()) {
+        throw std::runtime_error("no es un CREATE TABLE valido: " + sql);
+    }
+    const auto lock = engine.LockSchemaExclusive();
+    return QueryExecutor(engine).Execute(*pipeline.create, catalog);
+}
+
+TEST(CreateTableTest, NewTableAcceptsInsertAndSelect) {
+    Dataset& data = WritableData();
+    const ResultSet created = CreateOn(data.catalog, *data.engine,
+        "CREATE TABLE profesores (id INT PRIMARY KEY, nombre VARCHAR(40) NOT NULL, sueldo FLOAT);");
+    EXPECT_EQ(created.columns.at(0).name, "tabla_creada");
+    EXPECT_EQ(DatumToString(created.rows.at(0).values.at(0)), "profesores");
+
+    TableStore& store = data.engine->Table("profesores");
+    EXPECT_EQ(store.RecordCount(), 0U);
+    ASSERT_NE(store.Index(), nullptr);  // PK INT: nace con un B+ Tree vacío
+    (void)RunOn(data, "INSERT INTO profesores VALUES (1, 'Ana', 3500.5);");
+    (void)RunOn(data, "INSERT INTO profesores VALUES (2, 'Luis', 4200);");
+    const ResultSet r = RunOn(data, "SELECT nombre FROM profesores WHERE id = 2;");
+    EXPECT_EQ(r.access_path, "IndexLookup(B+Tree)");
+    ASSERT_EQ(r.rows.size(), 1U);
+    EXPECT_EQ(DatumToString(r.rows[0].values[0]), "Luis");
+    EXPECT_THROW((void)RunOn(data, "INSERT INTO profesores VALUES (1, 'Otra', 1.0);"), ExecError);
+}
+
+TEST(CreateTableTest, VarcharPrimaryKeyHasNoIndex) {
+    Dataset& data = WritableData();
+    (void)CreateOn(data.catalog, *data.engine, "CREATE TABLE aulas (codigo VARCHAR(8) PRIMARY KEY, capacidad INT);");
+    EXPECT_EQ(data.engine->Table("aulas").Index(), nullptr);
+    (void)RunOn(data, "INSERT INTO aulas VALUES ('A-101', 40);");
+    EXPECT_EQ(RunOn(data, "SELECT * FROM aulas;").rows.size(), 1U);
+}
+
+TEST(CreateTableTest, ExistingFileIsNotOverwritten) {
+    Dataset& data = WritableData();
+    const std::filesystem::path path = data.root / "data" / "huerfana.tbl";
+    { std::ofstream(path) << "no tocar"; }
+    EXPECT_THROW((void)CreateOn(data.catalog, *data.engine, "CREATE TABLE huerfana (id INT PRIMARY KEY);"),
+                 ExecError);
+    EXPECT_EQ(data.catalog.FindTable("huerfana"), nullptr);
+    EXPECT_EQ(std::filesystem::file_size(path), 8U);
+}
+
+// La tabla nueva queda en el archivo del catálogo: un servidor que arranca de
+// cero con ese catálogo la abre, con sus filas y su índice.
+TEST(CreateTableTest, TableAndRowsSurviveARestartThroughTheCatalogFile) {
+    const std::filesystem::path root = std::filesystem::temp_directory_path() /
+                                       ("minidb_create_test_" + std::to_string(::getpid()));
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    const std::filesystem::path csv = root / "esquema.csv";
+    { std::ofstream(csv) << "# catalogo vacio"; }  // sin salto de línea final a propósito
+
+    StorageOptions options;
+    options.root = root;
+    options.catalog_file = csv;
+    {
+        semantic::CatalogManager catalog = semantic::CatalogManager::LoadFromCsvFile(csv.string());
+        StorageEngine engine(catalog, options);
+        (void)CreateOn(catalog, engine, "CREATE TABLE notas (id INT PRIMARY KEY, valor FLOAT NOT NULL);");
+        semantic::PipelineResult insert =
+            semantic::RunPipeline("INSERT INTO notas VALUES (7, 18.5);", catalog);
+        ASSERT_TRUE(insert.Ok());
+        (void)QueryExecutor(engine).Execute(*insert.insert);
+    }
+    {
+        semantic::CatalogManager catalog = semantic::CatalogManager::LoadFromCsvFile(csv.string());
+        ASSERT_NE(catalog.FindTable("notas"), nullptr);
+        EXPECT_FALSE(catalog.FindColumn("notas", "valor")->nullable);
+        StorageEngine engine(catalog, options);
+        semantic::PipelineResult select =
+            semantic::RunPipeline("SELECT valor FROM notas WHERE id = 7;", catalog);
+        ASSERT_TRUE(select.Ok());
+        const ResultSet r = QueryExecutor(engine).Execute(*select.ast);
+        ASSERT_EQ(r.rows.size(), 1U);
+        EXPECT_EQ(DatumToString(r.rows[0].values[0]), Fmt(18.5));
+    }
+    std::filesystem::remove_all(root);
 }
 
 }  // namespace

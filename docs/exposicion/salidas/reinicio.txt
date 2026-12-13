@@ -1,0 +1,11 @@
+$ kill -INT 46028   (Ctrl+C)
+$ build/db_server -c esquema.csv -d . -p 5561 &
+    estudiantes: 2001 registros, índice B+ Tree
+    profesores: 1 registros, índice B+ Tree
+[cliente nuevo] minidb> SELECT nombre FROM estudiantes WHERE id = 2001;
+  +--------------+
+  | nombre       |
+  +--------------+
+  | Angel Quispe |
+  +--------------+
+  (1 fila)  acceso: IndexLookup(B+Tree)

@@ -581,5 +581,70 @@ TEST(InsertSemanticTest, IntegerOutOfRange) {
                         K::kInvalidLiteral);
 }
 
+// ===========================================================================
+// CREATE TABLE
+// ===========================================================================
+
+TEST(CreateSemanticTest, ValidDefinitionResolvesEveryType) {
+    const PipelineResult r = RunSql(
+        "CREATE TABLE profesores (id INT PRIMARY KEY, nombre VARCHAR(40) NOT NULL, "
+        "sueldo FLOAT, activo BOOLEAN);");
+    ASSERT_TRUE(r.Ok()) << (r.semantic.errors.empty() ? "" : r.semantic.errors[0].Format());
+    ASSERT_TRUE(r.IsCreate());
+    const auto& cols = r.create->Columns();
+    ASSERT_EQ(cols.size(), 4U);
+    EXPECT_EQ(cols[0].type.type, DataType::kInt);
+    EXPECT_TRUE(cols[0].primary_key);
+    EXPECT_EQ(cols[1].type.ToString(), "VARCHAR(40)");
+    EXPECT_TRUE(cols[1].not_null);
+    EXPECT_EQ(cols[2].type.type, DataType::kFloat);
+    EXPECT_EQ(cols[3].type.type, DataType::kBoolean);
+    EXPECT_NE(PrintAst(*r.Root(), false).find("CreateTableStmt profesores"), std::string::npos);
+}
+
+TEST(CreateSemanticTest, ExistingTable) {
+    ExpectSemanticError("CREATE TABLE ESTUDIANTES (id INT PRIMARY KEY);", K::kTableExists);
+}
+
+TEST(CreateSemanticTest, DuplicateColumn) {
+    ExpectSemanticError("CREATE TABLE t (id INT PRIMARY KEY, ID INT);", K::kDuplicateColumn);
+}
+
+TEST(CreateSemanticTest, InvalidTypes) {
+    ExpectSemanticError("CREATE TABLE t (id INT PRIMARY KEY, n TEXT);", K::kInvalidDefinition);
+    ExpectSemanticError("CREATE TABLE t (id INT PRIMARY KEY, n VARCHAR);", K::kInvalidDefinition);
+    ExpectSemanticError("CREATE TABLE t (id INT PRIMARY KEY, n VARCHAR(0));", K::kInvalidDefinition);
+    ExpectSemanticError("CREATE TABLE t (id INT PRIMARY KEY, n VARCHAR(256));", K::kInvalidDefinition);
+    ExpectSemanticError("CREATE TABLE t (id INT(4) PRIMARY KEY);", K::kInvalidDefinition);
+}
+
+TEST(CreateSemanticTest, ReservedNameAndTooManyColumns) {
+    ExpectSemanticError("CREATE TABLE t (id INT PRIMARY KEY, true INT);", K::kInvalidDefinition);
+    ExpectSemanticError("CREATE TABLE t (a INT PRIMARY KEY, b INT, c INT, d INT, e INT, f INT, "
+                        "g INT, h INT, i INT);",
+                        K::kInvalidDefinition);
+}
+
+TEST(CreateSemanticTest, ExactlyOnePrimaryKeyOfIntOrVarchar) {
+    ExpectSemanticError("CREATE TABLE t (id INT, n INT);", K::kPrimaryKey);
+    ExpectSemanticError("CREATE TABLE t (id INT PRIMARY KEY, n INT PRIMARY KEY);", K::kPrimaryKey);
+    ExpectSemanticError("CREATE TABLE t (x FLOAT PRIMARY KEY);", K::kPrimaryKey);
+    ExpectValid("CREATE TABLE t (codigo VARCHAR(8) PRIMARY KEY);");
+}
+
+TEST(CreateSemanticTest, CatalogCsvRoundTrip) {
+    CatalogManager scratch;
+    scratch.AddTable("aulas", "data/aulas.tbl");
+    (void)scratch.AddColumn("aulas", "codigo", TypeSpec{DataType::kVarchar, 8}, true);
+    (void)scratch.AddColumn("aulas", "capacidad", TypeSpec{DataType::kInt, 0}, false, false);
+    const std::string csv = CatalogManager::ToCsv(*scratch.FindTable("aulas"));
+    EXPECT_EQ(csv, "TABLE,aulas,data/aulas.tbl\nCOLUMN,aulas,codigo,VARCHAR(8),PK\n"
+                   "COLUMN,aulas,capacidad,INT,NOT_NULL\n");
+    const CatalogManager loaded = CatalogManager::LoadFromCsvText(csv);
+    ASSERT_NE(loaded.FindTable("aulas"), nullptr);
+    EXPECT_TRUE(loaded.FindColumn("aulas", "codigo")->primary_key);
+    EXPECT_FALSE(loaded.FindColumn("aulas", "capacidad")->nullable);
+}
+
 }  // namespace
 }  // namespace minidb::semantic

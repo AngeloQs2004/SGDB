@@ -18,6 +18,10 @@ std::string_view ToString(NonTerminal nt) {
         case NonTerminal::kOperand:  return "<Operand>";
         case NonTerminal::kRelOp:    return "<RelOp>";
         case NonTerminal::kValRest:  return "<ValRest>";
+        case NonTerminal::kColDefRest: return "<ColDefRest>";
+        case NonTerminal::kColDef:   return "<ColDef>";
+        case NonTerminal::kTypeArgs: return "<TypeArgs>";
+        case NonTerminal::kColOpts:  return "<ColOpts>";
     }
     return "<?>";
 }
@@ -32,6 +36,12 @@ std::string_view TerminalName(TokenType type) {
         case TokenType::kKeywordInsert:  return "INSERT";
         case TokenType::kKeywordInto:    return "INTO";
         case TokenType::kKeywordValues:  return "VALUES";
+        case TokenType::kKeywordCreate:  return "CREATE";
+        case TokenType::kKeywordTable:   return "TABLE";
+        case TokenType::kKeywordPrimary: return "PRIMARY";
+        case TokenType::kKeywordKey:     return "KEY";
+        case TokenType::kKeywordNot:     return "NOT";
+        case TokenType::kKeywordNull:    return "NULL";
         case TokenType::kIdentifier:     return "id";
         case TokenType::kIntegerLiteral: return "int";
         case TokenType::kDecimalLiteral: return "dec";
@@ -112,6 +122,19 @@ std::vector<Production> BuildProductions() {
                           T::kSemicolon}},
         {26, NT::kValRest, {T::kComma, NT::kOperand, NT::kValRest}},
         {27, NT::kValRest, {}},
+        // CREATE TABLE: tercera alternativa de <Query>, FIRST = {CREATE}. El tipo de
+        // cada columna es un id (INT, FLOAT, VARCHAR, BOOLEAN) que valida el
+        // analizador semantico; asi los nombres de tipo no son palabras reservadas.
+        {28, NT::kQuery, {T::kKeywordCreate, T::kKeywordTable, T::kIdentifier, T::kLeftParen,
+                          NT::kColDef, NT::kColDefRest, T::kRightParen, T::kSemicolon}},
+        {29, NT::kColDefRest, {T::kComma, NT::kColDef, NT::kColDefRest}},
+        {30, NT::kColDefRest, {}},
+        {31, NT::kColDef, {T::kIdentifier, T::kIdentifier, NT::kTypeArgs, NT::kColOpts}},
+        {32, NT::kTypeArgs, {T::kLeftParen, T::kIntegerLiteral, T::kRightParen}},
+        {33, NT::kTypeArgs, {}},
+        {34, NT::kColOpts, {T::kKeywordPrimary, T::kKeywordKey, NT::kColOpts}},
+        {35, NT::kColOpts, {T::kKeywordNot, T::kKeywordNull, NT::kColOpts}},
+        {36, NT::kColOpts, {}},
     };
 }
 

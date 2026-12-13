@@ -1,0 +1,18 @@
+[primer cliente] minidb> INSERT INTO estudiantes VALUES (2001, 'Angel Quispe',
+                         21, 17.5, TRUE, 'Ciencia de la Computación');
+  +------------------+
+  | filas_insertadas |
+  +------------------+
+  |                1 |
+  +------------------+
+  (1 fila)  acceso: Insert(Heap+B+Tree)
+  servidor: [cliente 2] conectado desde 127.0.0.1:51058
+
+[segundo cliente] minidb> SELECT * FROM estudiantes WHERE id = 2001;
+  +------+--------------+------+------+--------+---------------------------+
+  | id   | nombre       | edad | nota | activo | carrera                   |
+  +------+--------------+------+------+--------+---------------------------+
+  | 2001 | Angel Quispe |   21 | 17.5 | TRUE   | Ciencia de la Computación |
+  +------+--------------+------+------+--------+---------------------------+
+  (1 fila)  acceso: IndexLookup(B+Tree)
+  servidor: [cliente 3] conectado desde 127.0.0.1:51066

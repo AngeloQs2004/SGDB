@@ -537,5 +537,16 @@ TEST(LexerTest, InsertKeywordsAndParentheses) {
                                       Type::kEndOfInput}));
 }
 
+TEST(LexerTest, CreateTableKeywords) {
+    const LexResult result = Lex("create TABLE t (id INT primary key not NULL);");
+    EXPECT_TRUE(result.Ok());
+    EXPECT_EQ(Types(result),
+              (std::vector<TokenType>{Type::kKeywordCreate, Type::kKeywordTable, Type::kIdentifier,
+                                      Type::kLeftParen, Type::kIdentifier, Type::kIdentifier,
+                                      Type::kKeywordPrimary, Type::kKeywordKey, Type::kKeywordNot,
+                                      Type::kKeywordNull, Type::kRightParen, Type::kSemicolon,
+                                      Type::kEndOfInput}));
+}
+
 }  // namespace
 }  // namespace minidb

@@ -51,6 +51,12 @@ public:
     /// la columna `filas_insertadas`. Lanza ExecError si la clave primaria existe.
     [[nodiscard]] ResultSet Execute(const semantic::InsertStmtNode& stmt);
 
+    /// Ejecuta un CREATE TABLE ya analizado: crea el archivo vacío, lo agrega al
+    /// catálogo y lo deja listo para INSERT y SELECT. Quien llama tiene el lock
+    /// exclusivo del esquema (StorageEngine::LockSchemaExclusive).
+    [[nodiscard]] ResultSet Execute(const semantic::CreateTableStmtNode& stmt,
+                                    semantic::CatalogManager& catalog);
+
 private:
     StorageEngine& storage_;
     bool use_indexes_;

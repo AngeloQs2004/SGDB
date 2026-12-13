@@ -2,8 +2,18 @@
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
+
+#include "minidb/common/constants.hpp"
 
 namespace minidb::exec {
+
+// El analizador semántico rechaza lo que el disco no puede guardar: sus límites
+// tienen que ser los mismos que los del formato de página.
+static_assert(semantic::kCatalogMaxColumns == kMaxColumns);
+static_assert(semantic::kCatalogMaxNameLength == kMaxIdentifierLength);
+static_assert(semantic::kCatalogMaxVarcharLength == kMaxVarcharLength);
+
 namespace {
 
 [[nodiscard]] bool EqualsIgnoreCase(std::string_view a, std::string_view b) {
@@ -192,12 +202,87 @@ Tuple TableStore::ToTuple(const Record& record) const {
 StorageEngine::StorageEngine(const semantic::CatalogManager& catalog, StorageOptions options)
     : options_(std::move(options)) {
     for (const semantic::TableInfo* table : catalog.Tables()) {
-        std::filesystem::path path(table->storage);
-        if (path.is_relative()) {
-            path = options_.root / path;
-        }
-        tables_.emplace(ToLower(table->name), std::make_unique<TableStore>(*table, path, options_));
+        tables_.emplace(ToLower(table->name),
+                        std::make_unique<TableStore>(*table, PathOf(*table), options_));
     }
+}
+
+std::filesystem::path StorageEngine::PathOf(const semantic::TableInfo& table) const {
+    std::filesystem::path path(table.storage);
+    return path.is_relative() ? options_.root / path : path;
+}
+
+namespace {
+
+/// Archivo .tbl vacío: la misma secuencia que usa db_populate, sin filas.
+void BuildEmptyTableFile(const semantic::TableInfo& definition, const std::filesystem::path& path) {
+    const Schema schema = MakePhysicalSchema(definition);  // valida límites y PK
+    const bool int_pk = schema.PrimaryKeyColumn().type == ColumnType::kInteger;
+
+    DiskManager disk(path);
+    BufferPoolManager pool(disk, 8);
+    Catalog catalog(pool, /*create=*/true);
+    const PageId first = TableHeap::CreateFirstPage(pool);
+    // El B+ Tree nace con su cabecera y una hoja raíz vacía; los demás nodos los
+    // crea BPlusTree::Insert cuando una hoja se llena (split).
+    const PageId index_header = int_pk ? BPlusTree::Create(pool) : kInvalidPageId;
+    catalog.CreateTable(definition.name, schema, first, index_header);
+    catalog.Flush();
+    pool.FlushAllPages();
+}
+
+}  // namespace
+
+void StorageEngine::AppendToCatalogFile(const semantic::TableInfo& definition) const {
+    if (options_.catalog_file.empty()) {
+        return;
+    }
+    // Si el archivo no termina en salto de línea, la tabla nueva quedaría pegada
+    // a la última línea.
+    bool needs_newline = false;
+    {
+        std::ifstream in(options_.catalog_file, std::ios::binary | std::ios::ate);
+        if (in && in.tellg() > 0) {
+            in.seekg(-1, std::ios::end);
+            needs_newline = in.get() != '\n';
+        }
+    }
+    std::ofstream out(options_.catalog_file, std::ios::app);
+    out << (needs_newline ? "\n\n" : "\n") << semantic::CatalogManager::ToCsv(definition);
+    out.flush();
+    if (!out) {
+        throw ExecError("No se pudo escribir el catálogo " + options_.catalog_file.string());
+    }
+}
+
+void StorageEngine::CreateTable(semantic::CatalogManager& catalog,
+                                const semantic::TableInfo& definition) {
+    const std::string key = ToLower(definition.name);
+    if (tables_.contains(key) || catalog.FindTable(definition.name) != nullptr) {
+        throw ExecError("La tabla '" + definition.name + "' ya existe");
+    }
+    const std::filesystem::path path = PathOf(definition);
+    if (std::filesystem::exists(path)) {
+        throw ExecError("Ya existe el archivo " + path.string() + "; no se sobrescribe");
+    }
+    std::filesystem::create_directories(path.parent_path());
+
+    try {
+        BuildEmptyTableFile(definition, path);
+        AppendToCatalogFile(definition);
+    } catch (...) {
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+        throw;
+    }
+
+    catalog.AddTable(definition.name, definition.storage);
+    for (const semantic::ColumnInfo& column : definition.columns) {
+        (void)catalog.AddColumn(definition.name, column.name, column.type, column.primary_key,
+                                column.nullable);
+    }
+    tables_.emplace(key, std::make_unique<TableStore>(*catalog.FindTable(definition.name), path,
+                                                      options_));
 }
 
 TableStore& StorageEngine::Table(const std::string& name) const {

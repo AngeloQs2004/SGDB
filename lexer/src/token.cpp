@@ -12,6 +12,12 @@ std::string_view ToString(TokenType type) {
         case TokenType::kKeywordInsert: return "KEYWORD_INSERT";
         case TokenType::kKeywordInto: return "KEYWORD_INTO";
         case TokenType::kKeywordValues: return "KEYWORD_VALUES";
+        case TokenType::kKeywordCreate: return "KEYWORD_CREATE";
+        case TokenType::kKeywordTable: return "KEYWORD_TABLE";
+        case TokenType::kKeywordPrimary: return "KEYWORD_PRIMARY";
+        case TokenType::kKeywordKey: return "KEYWORD_KEY";
+        case TokenType::kKeywordNot: return "KEYWORD_NOT";
+        case TokenType::kKeywordNull: return "KEYWORD_NULL";
         case TokenType::kIdentifier: return "IDENTIFIER";
         case TokenType::kIntegerLiteral: return "INTEGER_LITERAL";
         case TokenType::kDecimalLiteral: return "DECIMAL_LITERAL";

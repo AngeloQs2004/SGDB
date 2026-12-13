@@ -13,13 +13,27 @@ std::size_t Col(TokenType t) { return static_cast<std::size_t>(t); }
 }  // namespace
 
 // Cada Set() es una celda de la tabla de GRAMATICA.md. Las reglas epsilon
-// (5, 7, 10, 13, 27) van en las columnas de FOLLOW del no terminal.
+// (5, 7, 10, 13, 27, 30, 33, 36) van en las columnas de FOLLOW del no terminal.
 ParseTable::ParseTable() {
     Set(NT::kQuery, T::kKeywordSelect, 1);
     Set(NT::kQuery, T::kKeywordInsert, 25);
 
     Set(NT::kValRest, T::kComma, 26);
     Set(NT::kValRest, T::kRightParen, 27);  // FOLLOW(<ValRest>) = { ) }
+
+    Set(NT::kQuery, T::kKeywordCreate, 28);
+    Set(NT::kColDefRest, T::kComma, 29);
+    Set(NT::kColDefRest, T::kRightParen, 30);  // FOLLOW(<ColDefRest>) = { ) }
+    Set(NT::kColDef, T::kIdentifier, 31);
+    Set(NT::kTypeArgs, T::kLeftParen, 32);
+    // FOLLOW(<TypeArgs>) = FIRST(<ColOpts>) \ {ε} ∪ FOLLOW(<ColDef>) = {PRIMARY, NOT, ',', )}
+    for (T t : {T::kKeywordPrimary, T::kKeywordNot, T::kComma, T::kRightParen}) {
+        Set(NT::kTypeArgs, t, 33);
+    }
+    Set(NT::kColOpts, T::kKeywordPrimary, 34);
+    Set(NT::kColOpts, T::kKeywordNot, 35);
+    Set(NT::kColOpts, T::kComma, 36);       // FOLLOW(<ColOpts>) = {',', )}
+    Set(NT::kColOpts, T::kRightParen, 36);
 
     Set(NT::kSelList, T::kAsterisk, 2);
     Set(NT::kSelList, T::kIdentifier, 3);

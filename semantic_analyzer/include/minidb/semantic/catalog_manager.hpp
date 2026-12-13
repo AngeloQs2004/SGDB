@@ -11,6 +11,14 @@
 
 namespace minidb::semantic {
 
+// Limites de una tabla. Son los mismos que impone el formato en disco
+// (include/minidb/common/constants.hpp); el motor de ejecucion comprueba con
+// static_assert que coincidan, asi el analizador rechaza justo lo que el disco
+// no podria guardar.
+inline constexpr std::size_t kCatalogMaxColumns = 8;
+inline constexpr std::size_t kCatalogMaxNameLength = 32;
+inline constexpr std::size_t kCatalogMaxVarcharLength = 255;
+
 // Metadatos de un atributo.
 struct ColumnInfo {
     std::string name;       // como se declaro en el catalogo
@@ -69,6 +77,11 @@ public:
     [[nodiscard]] std::string SuggestTable(std::string_view name) const;
     // Columna de `table` mas parecida a `name` (distancia <= 2) o "".
     [[nodiscard]] static std::string SuggestColumn(const TableInfo& table, std::string_view name);
+
+    // Las lineas TABLE/COLUMN que describen `table` en el formato de
+    // LoadFromCsvText. Sirve para agregar al archivo del catalogo una tabla
+    // creada con CREATE TABLE, de modo que exista al reiniciar.
+    [[nodiscard]] static std::string ToCsv(const TableInfo& table);
 
     // Listado legible del catalogo.
     [[nodiscard]] std::string Describe() const;

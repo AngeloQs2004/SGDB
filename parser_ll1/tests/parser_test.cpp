@@ -39,8 +39,8 @@ SyntaxError ExpectRejected(const std::string& sql) {
 
 // --- Gramatica y tabla -----------------------------------------------------
 
-TEST(GrammarTest, HasTwentySevenNumberedProductions) {
-    ASSERT_EQ(Productions().size(), 27U);
+TEST(GrammarTest, HasThirtySixNumberedProductions) {
+    ASSERT_EQ(Productions().size(), 36U);
     for (std::size_t i = 0; i < Productions().size(); ++i) {
         EXPECT_EQ(Productions()[i].id, static_cast<int>(i + 1));
     }
@@ -138,6 +138,7 @@ TEST(ParserValidTest, EveryProductionIsUsedByAValidQuery) {
         "SELECT * FROM t;",
         "SELECT a, b FROM t WHERE a = 1 AND b <> 2.5 OR c < 'x' AND d > e OR f <= 3 AND g >= 4;",
         "INSERT INTO t VALUES (1, 2.5, 'x', TRUE);",
+        "CREATE TABLE t (id INT PRIMARY KEY NOT NULL, n VARCHAR(10));",
     };
     std::vector<bool> used(Productions().size() + 1, false);
     for (const std::string& sql : queries) {
@@ -157,7 +158,8 @@ TEST(ParserValidTest, EveryProductionIsUsedByAValidQuery) {
 TEST(ParserErrorTest, StartsWithFrom) {
     const SyntaxError e = ExpectRejected("FROM t SELECT *;");
     EXPECT_EQ(e.found.type, T::kKeywordFrom);
-    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kKeywordSelect, T::kKeywordInsert}));
+    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kKeywordSelect, T::kKeywordInsert,
+                                                   T::kKeywordCreate}));
 }
 
 TEST(ParserErrorTest, WhereBeforeFrom) {
@@ -206,7 +208,8 @@ TEST(ParserErrorTest, MissingFrom) {
 TEST(ParserErrorTest, EmptyInput) {
     const SyntaxError e = ExpectRejected("");
     EXPECT_EQ(e.found.type, T::kEndOfInput);
-    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kKeywordSelect, T::kKeywordInsert}));
+    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kKeywordSelect, T::kKeywordInsert,
+                                                   T::kKeywordCreate}));
 }
 
 // --- INSERT ----------------------------------------------------------------
@@ -328,6 +331,42 @@ TEST(ParserTraceTest, FormatTraceHasHeaderAndOneLinePerStep) {
     EXPECT_EQ(text.rfind("PASO", 0), 0U);
     EXPECT_EQ(static_cast<std::size_t>(std::count(text.begin(), text.end(), '\n')),
               result.trace.size() + 2);
+}
+
+// --- CREATE TABLE ----------------------------------------------------------
+
+TEST(ParserCreateTest, AcceptsColumnDefinitions) {
+    ExpectAccepted("CREATE TABLE t (id INT PRIMARY KEY);");
+    ExpectAccepted("create table profesores (id INT PRIMARY KEY, nombre VARCHAR(40) NOT NULL, "
+                   "sueldo FLOAT, activo BOOLEAN);");
+    ExpectAccepted("CREATE TABLE t (id INT NOT NULL PRIMARY KEY);");  // opciones en cualquier orden
+}
+
+TEST(ParserCreateTest, DerivationUsesRules28To36) {
+    const ParseResult result = ParseSql("CREATE TABLE t (id INT PRIMARY KEY, n VARCHAR(5));");
+    ASSERT_TRUE(result.Ok());
+    EXPECT_EQ(result.derivation, (std::vector<int>{28, 31, 33, 34, 36, 29, 31, 32, 36, 30}));
+}
+
+TEST(ParserCreateTest, MissingTypeIsRejected) {
+    const SyntaxError e = ExpectRejected("CREATE TABLE t (id, n INT);");
+    EXPECT_EQ(e.found.type, T::kComma);
+    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kIdentifier}));
+}
+
+TEST(ParserCreateTest, EmptyColumnListIsRejected) {
+    const SyntaxError e = ExpectRejected("CREATE TABLE t ();");
+    EXPECT_EQ(e.found.type, T::kRightParen);
+}
+
+TEST(ParserCreateTest, PrimaryWithoutKeyIsRejected) {
+    const SyntaxError e = ExpectRejected("CREATE TABLE t (id INT PRIMARY);");
+    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kKeywordKey}));
+}
+
+TEST(ParserCreateTest, VarcharLengthMustBeAnInteger) {
+    const SyntaxError e = ExpectRejected("CREATE TABLE t (n VARCHAR(x) PRIMARY KEY);");
+    EXPECT_EQ(e.expected, (std::vector<TokenType>{T::kIntegerLiteral}));
 }
 
 }  // namespace

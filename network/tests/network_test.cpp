@@ -450,5 +450,55 @@ TEST(ServerInsertTest, ClientsInsertingAtTheSameTimeAllSucceed) {
     EXPECT_EQ(all.table.rows.size(), static_cast<std::size_t>(kClients * kRowsEach));
 }
 
+// ---------------------------------------------------------------------------
+// CREATE TABLE entre clientes
+// ---------------------------------------------------------------------------
+
+TEST(ServerCreateTest, TableCreatedByOneClientIsUsableByAnother) {
+    RunningServer server(64, exec::td::WritableData());
+    {
+        TcpClient first = Connect(server.Port());
+        const WireReply created = Ask(first, "CREATE TABLE profesores (id INT PRIMARY KEY, nombre VARCHAR(40));");
+        ASSERT_TRUE(created.ok) << created.error_message;
+        EXPECT_EQ(created.table.rows, (std::vector<std::vector<std::string>>{{"profesores"}}));
+        ASSERT_TRUE(Ask(first, "INSERT INTO profesores VALUES (1, 'Ana');").ok);
+    }
+    TcpClient second = Connect(server.Port());
+    const WireReply seen = Ask(second, "SELECT * FROM profesores;");
+    ASSERT_TRUE(seen.ok) << seen.error_message;
+    EXPECT_EQ(seen.table.rows, (std::vector<std::vector<std::string>>{{"1", "Ana"}}));
+}
+
+// Varios clientes crean la misma tabla a la vez: el lock exclusivo del esquema y
+// el segundo análisis hacen que exactamente uno la cree y los demás reciban SEM-11.
+TEST(ServerCreateTest, SameTableFromManyClientsIsCreatedExactlyOnce) {
+    RunningServer server(64, exec::td::WritableData());
+    constexpr int kClients = 6;
+    std::atomic<int> created{0};
+    std::atomic<int> rejected{0};
+    std::vector<std::thread> clients;
+    for (int c = 0; c < kClients; ++c) {
+        clients.emplace_back([&] {
+            TcpClient client = Connect(server.Port());
+            WireReply reply;
+            std::string error;
+            if (!client.Execute("CREATE TABLE carrera (id INT PRIMARY KEY);", reply, error)) return;
+            if (reply.ok) {
+                ++created;
+            } else if (reply.error_message.find("SEM-11") != std::string::npos) {
+                ++rejected;
+            }
+        });
+    }
+    // Mientras tanto otro cliente sigue consultando una tabla existente.
+    TcpClient reader = Connect(server.Port());
+    for (int i = 0; i < 20; ++i) {
+        EXPECT_TRUE(Ask(reader, "SELECT id FROM estudiantes WHERE id = 1;").ok);
+    }
+    for (auto& t : clients) t.join();
+    EXPECT_EQ(created.load(), 1);
+    EXPECT_EQ(rejected.load(), kClients - 1);
+}
+
 }  // namespace
 }  // namespace minidb::net

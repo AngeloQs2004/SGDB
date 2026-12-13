@@ -26,15 +26,19 @@ struct PipelineResult {
     ParseResult parse;
     std::unique_ptr<SelectStmtNode> ast;     // SELECT: presente desde kSemantic en adelante
     std::unique_ptr<InsertStmtNode> insert;  // INSERT: presente desde kSemantic en adelante
+    std::unique_ptr<CreateTableStmtNode> create;  // CREATE TABLE: idem
     std::string translation_error;
     SemanticResult semantic;
 
     [[nodiscard]] bool Ok() const { return stage == Stage::kAccepted; }
     [[nodiscard]] bool IsInsert() const { return insert != nullptr; }
+    [[nodiscard]] bool IsCreate() const { return create != nullptr; }
 
-    // Raiz del AST, sea SELECT o INSERT (nullptr antes de kSemantic).
+    // Raiz del AST, sea SELECT, INSERT o CREATE TABLE (nullptr antes de kSemantic).
     [[nodiscard]] AstNode* Root() const {
-        return insert != nullptr ? static_cast<AstNode*>(insert.get()) : ast.get();
+        if (insert != nullptr) return insert.get();
+        if (create != nullptr) return create.get();
+        return ast.get();
     }
 };
 

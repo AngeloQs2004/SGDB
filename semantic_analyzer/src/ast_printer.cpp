@@ -58,6 +58,29 @@ public:
         });
     }
 
+    void Visit(CreateTableStmtNode& node) override {
+        Line("CreateTableStmt " + node.Name(), node.Pos());
+        const auto& columns = node.Columns();
+        Branch(true, [&] {
+            Label("Columnas (" + std::to_string(columns.size()) +
+                  (columns.size() == 1 ? " columna)" : " columnas)"));
+            for (std::size_t i = 0; i < columns.size(); ++i) {
+                const ColumnDefinition& c = columns[i];
+                Branch(i + 1 == columns.size(), [&] {
+                    std::string text = "ColumnDef " + c.name + " : ";
+                    if (c.type.type != DataType::kUnknown) {
+                        text += c.type.ToString();
+                    } else {
+                        text += c.type_name + (c.has_length ? "(" + c.length_lexeme + ")" : "");
+                    }
+                    if (c.primary_key) text += " PRIMARY KEY";
+                    if (c.not_null) text += " NOT NULL";
+                    Line(text, c.pos);
+                });
+            }
+        });
+    }
+
     void Visit(TableRefNode& node) override {
         std::string text = "TableRef " + node.Name();
         if (const TableInfo* t = node.Resolved()) {

@@ -49,6 +49,7 @@ BuildResult AstBuilder::Build() {
     } catch (const std::exception& e) {
         result.ast.reset();
         result.insert.reset();
+        result.create.reset();
         result.error = std::string("construccion del AST: ") + e.what();
     }
     return result;
@@ -74,13 +75,77 @@ const Token& AstBuilder::Match(TokenType type) {
     return tokens_[token_pos_++];
 }
 
-// <Query> es la sentencia completa: R1 para SELECT y R25 para INSERT.
+// <Query> es la sentencia completa: R1 SELECT, R25 INSERT, R28 CREATE TABLE.
 void AstBuilder::Query(BuildResult& out) {
-    if (Expand(NonTerminal::kQuery) == 25) {
-        out.insert = Insert();
-    } else {
-        out.ast = Select();
+    switch (Expand(NonTerminal::kQuery)) {
+        case 25: out.insert = Insert(); break;
+        case 28: out.create = CreateTable(); break;
+        default: out.ast = Select(); break;
     }
+}
+
+// R28 <Query> -> CREATE TABLE id ( <ColDef> <ColDefRest> ) ;
+//     Query.nodo = CreateTable(id.lex, [ColDef.def] ++ ColDefRest.lista)
+// R29 <ColDefRest> -> , <ColDef> <ColDefRest1>   ColDefRest1.her = ColDefRest.her ++ [ColDef.def]
+// R30 <ColDefRest> -> ε                           ColDefRest.sin = ColDefRest.her
+std::unique_ptr<CreateTableStmtNode> AstBuilder::CreateTable() {
+    const Token& create = Match(TokenType::kKeywordCreate);
+    Match(TokenType::kKeywordTable);
+    const Token& name = Match(TokenType::kIdentifier);
+    auto stmt = std::make_unique<CreateTableStmtNode>(name.lexeme, PosOf(create), PosOf(name));
+    Match(TokenType::kLeftParen);
+    stmt->Columns().push_back(ColDef());
+    while (Expand(NonTerminal::kColDefRest) == 29) {  // recursion de cola -> iteracion
+        Match(TokenType::kComma);
+        stmt->Columns().push_back(ColDef());
+    }
+    Match(TokenType::kRightParen);
+    Match(TokenType::kSemicolon);
+    return stmt;
+}
+
+// R31 <ColDef>   -> id1 id2 <TypeArgs> <ColOpts>   def = Columna(id1.lex, tipo = id2.lex, ...)
+// R32 <TypeArgs> -> ( int )                         def.longitud = valor(int.lex)
+// R33 <TypeArgs> -> ε                               sin longitud
+// R34 <ColOpts>  -> PRIMARY KEY <ColOpts1>          def.pk = verdadero
+// R35 <ColOpts>  -> NOT NULL <ColOpts1>             def.not_null = verdadero
+// R36 <ColOpts>  -> ε
+ColumnDefinition AstBuilder::ColDef() {
+    Expand(NonTerminal::kColDef);
+    ColumnDefinition def;
+    const Token& name = Match(TokenType::kIdentifier);
+    def.name = name.lexeme;
+    def.pos = PosOf(name);
+    const Token& type = Match(TokenType::kIdentifier);
+    def.type_name = type.lexeme;
+    def.type_pos = PosOf(type);
+
+    if (Expand(NonTerminal::kTypeArgs) == 32) {
+        Match(TokenType::kLeftParen);
+        const Token& length = Match(TokenType::kIntegerLiteral);
+        def.has_length = true;
+        def.length_lexeme = length.lexeme;
+        const char* begin = length.lexeme.data();
+        const char* end = begin + length.lexeme.size();
+        const auto [ptr, ec] = std::from_chars(begin, end, def.length);
+        if (ec != std::errc{} || ptr != end) {
+            def.length = INT64_MAX;  // fuera de rango: el analizador lo reporta
+        }
+        Match(TokenType::kRightParen);
+    }
+
+    for (int rule = Expand(NonTerminal::kColOpts); rule != 36; rule = Expand(NonTerminal::kColOpts)) {
+        if (rule == 34) {
+            Match(TokenType::kKeywordPrimary);
+            Match(TokenType::kKeywordKey);
+            def.primary_key = true;
+        } else {
+            Match(TokenType::kKeywordNot);
+            Match(TokenType::kKeywordNull);
+            def.not_null = true;
+        }
+    }
+    return def;
 }
 
 // R25 <Query> -> INSERT INTO id VALUES ( <Operand> <ValRest> ) ;

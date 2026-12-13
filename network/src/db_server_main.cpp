@@ -59,7 +59,8 @@ int main(int argc, char** argv) {
     sigaction(SIGTERM, &action, nullptr);
 
     try {
-        const auto catalog = minidb::semantic::CatalogManager::LoadFromCsvFile(catalog_path);
+        auto catalog = minidb::semantic::CatalogManager::LoadFromCsvFile(catalog_path);
+        storage_options.catalog_file = catalog_path;  // CREATE TABLE agrega aquí sus tablas
         minidb::exec::StorageEngine storage(catalog, storage_options);
         minidb::net::TcpServer server(config, catalog, storage);
         server.Start();
